@@ -1,0 +1,1660 @@
+import Foundation
+
+/// Переводы интерфейса. Каждый блок: русский текст из кода, английский, немецкий. {1}, {2} — места подстановки.
+/// Полноту проверяет scripts/check-translations.py.
+enum Translations {
+    static let table: [String: (english: String, german: String)] = {
+        var result: [String: (english: String, german: String)] = [:]
+        for block in source.components(separatedBy: "\n\n") {
+            let lines = block.split(separator: "\n").map(String.init)
+            if lines.count == 3 { result[lines[0]] = (lines[1], lines[2]) }
+        }
+        return result
+    }()
+
+    private static let source = #"""
+Basalt поставит движок для игр Windows и сам Steam: загрузка {1}, на диске около 2 ГБ.
+Basalt installs the engine for Windows games and Steam itself: {1} download, about 2 GB on disk.
+Basalt installiert die Engine für Windows-Spiele und Steam: Download {1}, etwa 2 GB auf der Festplatte.
+
+Basalt скопирует файлы Apple и проверит их подпись. Займёт около 70 МБ
+Basalt will copy Apple's files and check their signature. Takes about 70 MB
+Basalt kopiert die Dateien von Apple und prüft ihre Signatur. Braucht etwa 70 MB
+
+Basalt соберёт случайный вид. Нажимай, пока не понравится
+Basalt puts together a random look. Keep clicking until you like it
+Basalt stellt einen zufälligen Stil zusammen. Klick, bis er dir gefällt
+
+Basalt хранит свою копию
+Basalt keeps its own copy
+Basalt speichert eine eigene Kopie
+
+DirectX 12 не установился
+DirectX 12 was not installed
+DirectX 12 wurde nicht installiert
+
+DirectX 12 не установлен
+DirectX 12 is not installed
+DirectX 12 ist nicht installiert
+
+DirectX 12 установлен
+DirectX 12 is installed
+DirectX 12 ist installiert
+
+DirectX 12: осталось одно нажатие
+DirectX 12: one click left
+DirectX 12: nur noch ein Klick
+
+FPS — кадры в секунду. Пока это примерная оценка. Поиграй, и Basalt покажет настоящую цифру.
+FPS means frames per second. This is a rough estimate for now. Play, and Basalt will show the real number.
+FPS sind Bilder pro Sekunde. Noch ist das eine grobe Schätzung. Spiel eine Runde, dann zeigt Basalt den echten Wert.
+
+FPS — кадры в секунду. Это примерная оценка для средних настроек, в игре бывает и больше, и меньше.
+FPS means frames per second. This is a rough estimate for medium settings, the game may show more or less.
+FPS sind Bilder pro Sekunde. Das ist eine grobe Schätzung für mittlere Einstellungen, im Spiel kann es mehr oder weniger sein.
+
+Mac и Windows
+Mac and Windows
+Mac und Windows
+
+Rosetta от Apple не установилась. Проверь интернет и попробуй ещё раз.
+Apple's Rosetta was not installed. Check your internet and try again.
+Rosetta von Apple wurde nicht installiert. Prüfe dein Internet und versuch es noch mal.
+
+Steam готов
+Steam is ready
+Steam ist bereit
+
+Steam для Windows
+Steam for Windows
+Steam für Windows
+
+Steam загружает список твоих игр. В первый раз это занимает несколько минут.
+Steam is loading the list of your games. The first time this takes a few minutes.
+Steam lädt die Liste deiner Spiele. Beim ersten Mal dauert das ein paar Minuten.
+
+Steam закроется, загрузки остановятся. Чтобы снова играть, нужно будет ввести пароль. Скачанные игры останутся на месте.
+Steam will close and downloads will stop. To play again you will need to enter your password. Downloaded games stay where they are.
+Steam wird geschlossen, Downloads halten an. Zum Weiterspielen brauchst du dein Passwort. Geladene Spiele bleiben erhalten.
+
+Steam не запускается
+Steam does not start
+Steam startet nicht
+
+Steam не открылся
+Steam didn’t open
+Steam wurde nicht geöffnet
+
+Steam подключён
+Steam connected
+Steam verbunden
+
+Windows и старые Mac
+Windows and older Macs
+Windows und ältere Macs
+
+Windows-версия на движке Basalt.
+Windows version running on the Basalt engine.
+Windows-Version auf der Basalt-Engine.
+
+{1} в папке «Загрузки». Можно просто перетащить его сюда.
+{1} in your Downloads folder. You can also just drag it here.
+{1} im Ordner „Downloads“. Du kannst sie auch einfach hierher ziehen.
+
+{1} ГБ
+{1} GB
+{1} GB
+
+{1} из {2}
+{1} of {2}
+{1} von {2}
+
+{1} КБ/с
+{1} KB/s
+{1} KB/s
+
+{1} МБ
+{1} MB
+{1} MB
+
+{1} МБ/с
+{1} MB/s
+{1} MB/s
+
+{1} мин
+{1} min
+{1} Min.
+
+{1} ч
+{1} h
+{1} Std.
+
+{1} ч {2} мин
+{1} h {2} min
+{1} Std. {2} Min.
+
+{1}, в среднем {2} FPS
+{1}, {2} FPS on average
+{1}, im Schnitt {2} FPS
+
+{1}, готово
+{1}, done
+{1}, fertig
+
+{1}, память {2}, macOS {3}
+{1}, {2} memory, macOS {3}
+{1}, {2} Arbeitsspeicher, macOS {3}
+
+«Баланс» и «Быстро» действуют не во всех играх. Подсказка для остальных и отдельный выбор есть на странице игры, кнопка «Настройки игры».
+“Balanced” and “Speed” don't work in every game. For the others there is a tip, and for each game its own choice, on the game's page under “Game settings”.
+„Ausgewogen“ und „Tempo“ wirken nicht in jedem Spiel. Einen Tipp für die anderen und eine eigene Wahl gibt es auf der Spielseite unter „Spieleinstellungen“.
+
+Аккаунт и язык
+Account and language
+Konto und Sprache
+
+Аметист
+Amethyst
+Amethyst
+
+Анимация под курсором
+Animation on hover
+Animation unter dem Mauszeiger
+
+Античит этой игры не пускает Windows-версию на Mac.
+This game’s anti-cheat blocks the Windows version on a Mac.
+Der Anti-Cheat dieses Spiels blockiert die Windows-Version auf dem Mac.
+
+Античит этой игры не работает на Mac.
+This game’s anti-cheat doesn’t work on a Mac.
+Der Anti-Cheat dieses Spiels funktioniert auf dem Mac nicht.
+
+Арт игры
+Game art
+Spielgrafik
+
+Базальт
+Basalt
+Basalt
+
+Баланс
+Balanced
+Ausgewogen
+
+Без анимации
+None
+Keine
+
+Без входа игры Windows не запустятся. Пароль вводишь в окне Steam, Basalt его не видит.
+Windows games won't start without signing in. You enter the password in the Steam window, Basalt never sees it.
+Ohne Anmeldung starten Windows-Spiele nicht. Das Passwort gibst du im Steam-Fenster ein, Basalt sieht es nicht.
+
+Без картинки
+No picture
+Kein Bild
+
+Без фона
+No background
+Kein Hintergrund
+
+Библиотека видна. Вход для игр Windows понадобится после установки движка.
+Your library is visible. You will need to sign in for Windows games after installing the engine.
+Deine Bibliothek ist sichtbar. Für Windows-Spiele meldest du dich nach der Installation der Engine an.
+
+Библиотека из Steam для Mac
+Library from Steam for Mac
+Bibliothek aus Steam für Mac
+
+Библиотека появится здесь сама.
+Your library will appear here by itself.
+Deine Bibliothek erscheint hier von selbst.
+
+Большая картинка сверху
+Big picture at the top
+Großes Bild oben
+
+Больше всего часов
+Most played
+Am meisten gespielt
+
+Больше кадров, картинка мягче
+More frames, softer picture
+Mehr Bilder, weicheres Bild
+
+Большие
+Large
+Groß
+
+Быстрее, почти без потерь
+Faster, almost no loss
+Schneller, fast ohne Verlust
+
+Быстро
+Speed
+Tempo
+
+В игре
+Play time
+Spielzeit
+
+В игре {1}
+Play time: {1}
+Spielzeit: {1}
+
+В избранное
+Add to favorites
+Zu Favoriten hinzufügen
+
+В настройках самой игры поставь разрешение поменьше, например {1}×{2}, и убавь тени и текстуры.
+In the game's own settings, pick a lower resolution such as {1}×{2}, and turn down shadows and textures.
+Wähle in den Einstellungen des Spiels eine kleinere Auflösung, etwa {1}×{2}, und reduziere Schatten und Texturen.
+
+В первый раз Steam обновляется, это может занять пару минут.
+The first time Steam updates itself, which can take a couple of minutes.
+Beim ersten Mal aktualisiert sich Steam, das kann ein paar Minuten dauern.
+
+В прошлый раз Basalt закрылся из-за сбоя
+Basalt crashed last time
+Basalt ist letztes Mal abgestürzt
+
+Вернуть
+Restore
+Einblenden
+
+Вернуть {1}
+Restore {1}
+{1} einblenden
+
+Вернуть все
+Restore all
+Alle einblenden
+
+Вернуть исходный вид
+Restore the original look
+Ursprüngliches Aussehen wiederherstellen
+
+Вести журнал
+Keep a log
+Protokoll führen
+
+Вид
+Shape
+Form
+
+Вино
+Wine
+Wein
+
+Вместе с ним поставится Rosetta от Apple. Нажимая кнопку, ты принимаешь её лицензию.
+Apple's Rosetta will be installed with it. By clicking the button you accept its licence.
+Dabei wird Rosetta von Apple installiert. Mit dem Klick akzeptierst du dessen Lizenz.
+
+Внутри журнал Basalt, сообщения Steam и сведения о Mac. Имени, почты и паролей там нет.
+Contains the Basalt log, Steam messages and details about the Mac. No name, email or passwords.
+Enthält das Basalt-Protokoll, Steam-Meldungen und Angaben zum Mac. Kein Name, keine E-Mail, keine Passwörter.
+
+Войди в Apple ID, подойдёт бесплатный, и загрузка начнётся сама. Файл весит {1}.
+Sign in with your Apple ID, a free one is enough, and the download starts by itself. The file is {1}.
+Melde dich mit deiner Apple-ID an, eine kostenlose genügt, dann startet der Download von selbst. Die Datei hat {1}.
+
+Войди в Steam
+Sign in to Steam
+Melde dich bei Steam an
+
+Войти
+Sign in
+Anmelden
+
+Войти в Steam
+Sign in to Steam
+Bei Steam anmelden
+
+Время в игре
+Play time
+Spielzeit
+
+Все игры
+All games
+Alle Spiele
+
+Всё в порядке, можно играть.
+All good, you can play.
+Alles in Ordnung, du kannst spielen.
+
+Вход сохранён. Steam сейчас закрыт и откроется сам вместе с игрой.
+You stay signed in. Steam is closed now and will open by itself with a game.
+Du bleibst angemeldet. Steam ist gerade geschlossen und öffnet sich mit einem Spiel von selbst.
+
+Выбери {1}
+Choose {1}
+Wähle {1}
+
+Выбери скачанный файл
+Choose the downloaded file
+Wähle die geladene Datei
+
+Выбрать
+Choose
+Auswählen
+
+Выбрать другую
+Choose another
+Anderes wählen
+
+Выбрать файл
+Choose file
+Datei wählen
+
+Выйти
+Sign out
+Abmelden
+
+Выйти из Steam?
+Sign out of Steam?
+Von Steam abmelden?
+
+Выйти не получилось: Steam не закрылся. Закрой его сам и попробуй ещё раз.
+Could not sign out: Steam did not close. Close it yourself and try again.
+Abmelden nicht möglich: Steam wurde nicht beendet. Schließ es selbst und versuch es noch mal.
+
+Выхожу из Steam
+Signing out of Steam
+Steam-Abmeldung läuft
+
+Выше: {1}
+Move up: {1}
+Nach oben: {1}
+
+Главная
+Home
+Startseite
+
+Главная и меню
+Home and menu
+Start und Menü
+
+Готова к игре
+Ready to play
+Spielbereit
+
+Готовлю
+Preparing
+Vorbereiten
+
+Готовлю Windows
+Preparing Windows
+Windows wird vorbereitet
+
+Готово
+Done
+Fertig
+
+Готовые стили
+Ready-made styles
+Fertige Stile
+
+Градиент
+Gradient
+Verlauf
+
+Графит
+Graphite
+Graphit
+
+Дальше откроется Steam и попросит подтвердить удаление. Игра останется в библиотеке, её можно будет скачать снова.
+Steam will open next and ask you to confirm. The game stays in your library, so you can download it again.
+Danach öffnet sich Steam und bittet um Bestätigung. Das Spiel bleibt in deiner Bibliothek und lässt sich erneut herunterladen.
+
+Движок и Steam не установлены
+The engine and Steam are not installed
+Engine und Steam sind nicht installiert
+
+Движок не установился
+The engine wasn’t installed
+Engine-Installation fehlgeschlagen
+
+Движок установлен
+Engine installed
+Engine installiert
+
+Для Windows
+For Windows
+Für Windows
+
+Для знатоков
+For experts
+Für Kenner
+
+Для игр примерно до 2012 года. Сетевые игры не затрагивает: античит принял бы это за взлом
+For games from before about 2012. Online games are left alone: anti-cheat would mistake it for a hack
+Für Spiele bis etwa 2012. Onlinespiele bleiben unberührt: Anti-Cheat würde es für einen Hack halten
+
+Добро пожаловать в Basalt
+Welcome to Basalt
+Willkommen bei Basalt
+
+Должна идти плавно
+Should run smoothly
+Sollte flüssig laufen
+
+Ей нужен DirectX 12. Подключи его в настройках Basalt, раздел «Игры».
+It needs DirectX 12. Connect it in Basalt settings, under “Games”.
+Es braucht DirectX 12. Verbinde es in den Basalt-Einstellungen unter „Spiele“.
+
+Если Steam о чём-то спросит, ответь в его окне.
+If Steam asks something, answer in its window.
+Wenn Steam etwas fragt, antworte in seinem Fenster.
+
+Если Steam просит войти или обновиться, загляни в его окно.
+If Steam wants you to sign in or update, check its window.
+Wenn Steam eine Anmeldung oder ein Update verlangt, schau in sein Fenster.
+
+Если что-то не работает
+If something doesn't work
+Wenn etwas nicht funktioniert
+
+Есть для Mac
+Available for Mac
+Für Mac
+
+Есть для Mac, но ты ещё не играл
+On Mac, not played yet
+Für Mac, noch nicht gespielt
+
+Есть родная версия для Mac
+There is a native Mac version
+Es gibt eine native Mac-Version
+
+Есть родная версия для Mac. Установит её Steam.
+There’s a native Mac version. Steam will install it.
+Es gibt eine native Mac-Version. Steam installiert sie.
+
+Журнал удалён
+Log deleted
+Protokoll gelöscht
+
+Загляни в окно Steam: возможно, он ждёт ответа или обновляет игру.
+Check the Steam window: it may be waiting for an answer or updating the game.
+Schau ins Steam-Fenster: Vielleicht wartet es auf eine Antwort oder aktualisiert das Spiel.
+
+Загрузка не началась? Открыть все загрузки Apple
+Download did not start? Open all Apple downloads
+Download startet nicht? Alle Apple-Downloads öffnen
+
+Загрузкой управляет Steam для Windows.
+Steam for Windows manages the download.
+Steam für Windows verwaltet den Download.
+
+Загрузкой управляет Steam.
+Steam manages the download.
+Steam verwaltet den Download.
+
+Закат
+Sunset
+Abendrot
+
+Закрывать окно Steam во время игры
+Close the Steam window while playing
+Steam-Fenster beim Spielen schließen
+
+Закрываю Steam и стираю сохранённый вход.
+Closing Steam and removing the saved sign-in.
+Steam wird geschlossen und die gespeicherte Anmeldung gelöscht.
+
+Закрыт. Basalt откроет его сам, когда запустишь игру
+Closed. Basalt opens it when you start a game
+Geschlossen. Basalt öffnet es, wenn du ein Spiel startest
+
+Закрыто
+Closed
+Geschlossen
+
+Закрыть
+Close
+Schließen
+
+Занимает {1} вместе с играми
+Uses {1} including games
+Belegt {1} einschließlich Spielen
+
+Занимают {1}
+{1} in total
+Insgesamt {1}
+
+Запускаю
+Starting
+Wird gestartet
+
+Запускаю Steam
+Starting Steam
+Steam wird gestartet
+
+Запущен, вход выполнен
+Running, signed in
+Läuft, angemeldet
+
+Запущен, нужно войти
+Running, sign-in needed
+Läuft, Anmeldung nötig
+
+Запущена
+Running
+Läuft
+
+Здесь будут игры, которые ты установишь.
+Games you install will appear here.
+Hier erscheinen die Spiele, die du installierst.
+
+Здесь пока пусто
+Nothing here yet
+Noch nichts hier
+
+Значки
+Badges
+Symbole
+
+Золото
+Gold
+Gold
+
+Игра
+Game
+Spiel
+
+Игра всё равно откроется
+The game will still open
+Das Spiel öffnet sich trotzdem
+
+Игра запущена
+The game is running
+Das Spiel läuft
+
+Игра не запускается или глючит?
+Game won't start or misbehaves?
+Spiel startet nicht oder spinnt?
+
+Игра откроется через Steam.
+The game will open through Steam.
+Das Spiel wird über Steam geöffnet.
+
+Игра пока не открылась
+The game has not opened yet
+Das Spiel hat sich noch nicht geöffnet
+
+Игра сразу закрылась
+The game closed right away
+Das Spiel wurde sofort beendet
+
+Играть
+Play
+Spielen
+
+Играть можно
+Playable
+Spielbar
+
+Игре тяжело на этом Mac
+Too heavy for this Mac
+Zu schwer für diesen Mac
+
+Игры
+Games
+Spiele
+
+Игры для Windows
+Windows games
+Windows-Spiele
+
+Игры и настройки на месте. Если это повторяется, собери отчёт и отправь его разработчику.
+Your games and settings are safe. If it happens again, create a report and send it to the developer.
+Spiele und Einstellungen sind noch da. Wenn es wieder passiert, erstell einen Bericht und schick ihn dem Entwickler.
+
+Игры из Steam на твоём Mac, даже те, что сделаны для Windows.
+Your Steam games on your Mac, even those made for Windows.
+Deine Steam-Spiele auf dem Mac, auch die für Windows.
+
+Игры могут работать хуже. Закрой Basalt и открой ещё раз.
+Games may run worse. Close Basalt and open it again.
+Spiele laufen vielleicht schlechter. Schließ Basalt und öffne es noch mal.
+
+Идёт игра
+A game is running
+Ein Spiel läuft
+
+Идёт нормально
+Runs fine
+Läuft ordentlich
+
+Идёт плавно
+Runs smoothly
+Läuft flüssig
+
+Избранное
+Favorites
+Favoriten
+
+Избранное и скрытые игры останутся
+Favorites and hidden games stay
+Favoriten und ausgeblendete Spiele bleiben
+
+Как в системе
+Same as system
+Wie im System
+
+Как играть
+How to play
+So spielst du
+
+Как у всех
+Same as others
+Wie alle
+
+Картинка
+Picture
+Bild
+
+Карточки
+Cards
+Karten
+
+Кварц
+Quartz
+Quarz
+
+Кнопки и подсветка берут оттенок из обложки
+Buttons and glow take their colour from the cover
+Knöpfe und Leuchten übernehmen die Farbe des Covers
+
+Короткие записи о работе программы и ошибках. Хранятся только на этом Mac 14 дней, никуда не отправляются
+Short notes about what the app does and its errors. Kept only on this Mac for 14 days, never sent anywhere
+Kurze Notizen über das Programm und Fehler. Bleiben 14 Tage nur auf diesem Mac, werden nirgendwohin gesendet
+
+Красиво
+Quality
+Schön
+
+Круглые
+Round
+Rund
+
+Лайм
+Lime
+Limette
+
+Лес
+Forest
+Wald
+
+Лицензия Apple для DirectX 12
+Apple licence for DirectX 12
+Apple-Lizenz für DirectX 12
+
+Лёд
+Ice
+Eis
+
+Магма
+Magma
+Magma
+
+Маленькие
+Small
+Klein
+
+Меньше минуты
+Under a minute
+Unter 1 Min.
+
+Меню слева
+Side menu
+Seitenmenü
+
+Меню у верхнего края экрана сменит язык после перезапуска Basalt.
+The menu bar at the top of the screen changes language after you restart Basalt.
+Die Menüleiste am oberen Bildschirmrand wechselt die Sprache nach einem Neustart von Basalt.
+
+Менять не обязательно
+You don't have to change these
+Muss man nicht ändern
+
+Местами были рывки
+Stuttered in places
+Stellenweise Ruckler
+
+Минимум
+Minimal
+Minimal
+
+Может подтормаживать
+May stutter
+Kann ruckeln
+
+Можно пользоваться Basalt, установка идёт в фоне.
+You can keep using Basalt while it installs in the background.
+Du kannst Basalt weiter nutzen, die Installation läuft im Hintergrund.
+
+Мягкая
+Gentle
+Sanft
+
+Мягкие
+Soft
+Weich
+
+Мята
+Mint
+Minze
+
+На диске
+On disk
+Belegt
+
+На первый экран
+To the first screen
+Zum Startbildschirm
+
+На этом Mac уже есть Steam. Можно сразу посмотреть библиотеку, а остальное сделать потом.
+This Mac already has Steam. You can look at the library right away and do the rest later.
+Auf diesem Mac gibt es schon Steam. Du kannst die Bibliothek sofort ansehen und den Rest später machen.
+
+Назад
+Back
+Zurück
+
+Название
+Name
+Name
+
+Найти игру
+Find a game
+Spiel suchen
+
+Настраиваю под этот Mac
+Tuning for this Mac
+Anpassung an diesen Mac
+
+настройка Windows
+setting up Windows
+Windows einrichten
+
+Настройки
+Settings
+Einstellungen
+
+Настройки игры
+Game settings
+Spieleinstellungen
+
+Настройки…
+Settings…
+Einstellungen …
+
+Начать
+Start
+Loslegen
+
+Не больше 30 кадров: Mac меньше греется и дольше держит заряд
+No more than 30 frames: the Mac stays cooler and the battery lasts longer
+Höchstens 30 Bilder: Der Mac bleibt kühler und der Akku hält länger
+
+Не видишь новую игру?
+Missing a new game?
+Neues Spiel fehlt?
+
+Не запускалась
+Never played
+Nie gespielt
+
+Не запустится
+Won’t run
+Läuft nicht
+
+Не запустится на Mac
+Won’t run on a Mac
+Läuft nicht auf dem Mac
+
+Не знаешь, что выбрать?
+Can't decide?
+Keine Idee?
+
+Не получилось: {1}.
+This step failed: {1}.
+Dieser Schritt ist fehlgeschlagen: {1}.
+
+Не удалось взять эту картинку. Выбери другую.
+Couldn’t use this picture. Choose another one.
+Dieses Bild lässt sich nicht verwenden. Wähle ein anderes.
+
+Не удалось обновить движок
+Could not update the engine
+Engine konnte nicht aktualisiert werden
+
+Не удалось прочитать библиотеку Steam. Открой Steam, дождись загрузки библиотеки и нажми «Обновить».
+Couldn’t read your Steam library. Open Steam, wait for the library to load, then click “Refresh”.
+Deine Steam-Bibliothek konnte nicht gelesen werden. Öffne Steam, warte, bis die Bibliothek geladen ist, und klicke auf „Aktualisieren“.
+
+Не удалось скачать {1}. Проверь интернет и нажми «Повторить»: загрузка продолжится с того же места.
+Could not download {1}. Check your internet and click “Try again”: the download continues where it stopped.
+{1} konnte nicht geladen werden. Prüfe dein Internet und klick auf „Wiederholen“: Der Download geht dort weiter.
+
+Не установлена
+Not installed
+Nicht installiert
+
+Не хватает места на диске. Освободи немного и попробуй ещё раз.
+Not enough disk space. Free some up and try again.
+Zu wenig Speicherplatz. Schaff etwas Platz und versuch es noch mal.
+
+Недавние
+Recent
+Zuletzt gespielt
+
+Незнакомая версия файла {1}.
+Unknown version of the file {1}.
+Unbekannte Version der Datei {1}.
+
+Неон
+Neon
+Neon
+
+Нет аккаунта?
+No account?
+Kein Konto?
+
+Нет данных
+No data
+Keine Daten
+
+Нет связи со Steam
+No connection to Steam
+Keine Verbindung zu Steam
+
+Ниже: {1}
+Move down: {1}
+Nach unten: {1}
+
+Ничего не нашлось
+Nothing found
+Nichts gefunden
+
+Новые игры, которым он нужен, включат его сами
+Newer games that need it turn it on by themselves
+Neuere Spiele, die es brauchen, schalten es selbst ein
+
+Ночь
+Night
+Nacht
+
+Нужен движок для Windows
+Windows engine needed
+Windows-Engine nötig
+
+Нужен многим новым играм. Его делает Apple и раздаёт бесплатно, ставится один раз для всех игр.
+Many newer games need it. Apple makes it and gives it away for free, you install it once for all games.
+Viele neuere Spiele brauchen es. Apple stellt es kostenlos bereit, du installierst es einmal für alle Spiele.
+
+Нужна версия {1}
+You need version {1}
+Du brauchst Version {1}
+
+Нужно войти в Steam
+Sign in to Steam
+Bei Steam anmelden
+
+Обложки
+Covers
+Cover
+
+Обновить
+Refresh
+Aktualisieren
+
+Обновить библиотеку
+Refresh library
+Bibliothek aktualisieren
+
+Обновляю
+Refreshing
+Wird aktualisiert
+
+Общая настройка
+Shared setting
+Gemeinsame Einstellung
+
+Обычно
+Normal
+Normal
+
+Обычно это занимает до минуты.
+This usually takes up to a minute.
+Das dauert meist bis zu einer Minute.
+
+Обычно это старые или служебные записи
+Usually old or technical entries
+Meist alte oder technische Einträge
+
+Обычный
+Standard
+Standard
+
+Ожидаемый FPS
+Expected FPS
+Erwartete FPS
+
+Океан
+Ocean
+Ozean
+
+Она быстрее той, что стоит сейчас.
+It is faster than the one installed now.
+Sie ist schneller als die installierte.
+
+Она быстрее, но для неё нужен обычный Steam для Mac. Можно играть и в Windows-версию.
+It is faster but needs the regular Steam for Mac. You can also play the Windows version.
+Sie ist schneller, braucht aber das normale Steam für Mac. Du kannst auch die Windows-Version spielen.
+
+Освободится {1}.
+This frees up {1}.
+Dadurch werden {1} frei.
+
+Освобождает память. Steam остаётся работать в фоне
+Frees memory. Steam keeps running in the background
+Macht Speicher frei. Steam läuft im Hintergrund weiter
+
+осталось {1} мин
+{1} min left
+noch {1} Min.
+
+осталось {1} с
+{1} s left
+noch {1} s
+
+осталось {1} ч {2} мин
+{1} h {2} min left
+noch {1} Std. {2} Min.
+
+осталось несколько секунд
+a few seconds left
+noch ein paar Sekunden
+
+Остановить
+Stop
+Stoppen
+
+Откроется Steam для Windows. Пароль вводишь в его окне, Basalt его не видит.
+Steam for Windows will open. You enter your password in its window, and Basalt never sees it.
+Steam für Windows wird geöffnet. Du gibst dein Passwort in dessen Fenster ein, Basalt sieht es nicht.
+
+Откроется окно Steam. Пароль вводишь в нём, Basalt его не видит.
+The Steam window will open. You enter the password there, Basalt never sees it.
+Das Steam-Fenster öffnet sich. Dort gibst du das Passwort ein, Basalt sieht es nicht.
+
+Открой Steam, чтобы он обновил список игр.
+Open Steam so it can update your game list.
+Öffne Steam, damit es deine Spieleliste aktualisiert.
+
+Открой игру и нажми на сердце, чтобы она появилась здесь.
+Open a game and click the heart to see it here.
+Öffne ein Spiel und klicke auf das Herz, damit es hier erscheint.
+
+Открываю
+Opening
+Wird geöffnet
+
+Открываю Steam
+Opening Steam
+Steam wird geöffnet
+
+Открываю игру
+Opening the game
+Spiel wird geöffnet
+
+Открыто
+Open
+Geöffnet
+
+Открыть
+Open
+Öffnen
+
+Открыть Steam
+Open Steam
+Steam öffnen
+
+Открыть сайт Apple
+Open Apple's website
+Apple-Website öffnen
+
+Отмена
+Cancel
+Abbrechen
+
+Отметь в окне Steam «Запомнить меня», чтобы не входить каждый раз.
+Tick “Remember me” in the Steam window so you don't have to sign in every time.
+Setz im Steam-Fenster das Häkchen „Angemeldet bleiben“, dann musst du dich nicht jedes Mal anmelden.
+
+Отчёт для разработчика
+Report for the developer
+Bericht für den Entwickler
+
+Отчёт не сохранился
+The report was not saved
+Der Bericht wurde nicht gespeichert
+
+Оформление
+Appearance
+Aussehen
+
+Очистить поиск
+Clear search
+Suche löschen
+
+Первый запуск бывает долгим. Если Steam о чём-то спросил, ответь в его окне.
+The first start can take a while. If Steam asked something, answer in its window.
+Der erste Start kann dauern. Wenn Steam etwas gefragt hat, antworte in seinem Fenster.
+
+Перезапусти Mac и попробуй ещё раз. Если не поможет, собери отчёт в настройках.
+Restart the Mac and try again. If that doesn't help, create a report in settings.
+Starte den Mac neu und versuch es noch mal. Wenn das nicht hilft, erstell in den Einstellungen einen Bericht.
+
+Плотно
+Tight
+Eng
+
+Повторить
+Try again
+Erneut versuchen
+
+Подготовить Mac
+Prepare your Mac
+Mac vorbereiten
+
+подготовка Windows
+preparing Windows
+Windows vorbereiten
+
+Поддержку DirectX 12 сделала Apple. Файлы бесплатные, но с условиями: только на компьютерах Apple, для проверки и оценки игр, без продажи. Полный текст ниже.
+Apple made the DirectX 12 support. The files are free but have conditions: only on Apple computers, for testing and evaluating games, not for sale. The full text is below.
+Die DirectX-12-Unterstützung stammt von Apple. Die Dateien sind kostenlos, aber mit Bedingungen: nur auf Apple-Computern, zum Testen und Bewerten von Spielen, kein Verkauf. Der volle Text steht unten.
+
+Подействует при следующем запуске.
+Takes effect at the next start.
+Wirkt beim nächsten Start.
+
+Подключаюсь
+Connecting
+Verbinde
+
+Подключить
+Connect
+Verbinden
+
+Подробнее
+Details
+Details
+
+Подтверди удаление в окне Steam.
+Confirm the removal in the Steam window.
+Bestätige das Löschen im Steam-Fenster.
+
+Подтверди установку в окне Steam.
+Confirm the installation in the Steam window.
+Bestätige die Installation im Steam-Fenster.
+
+Пока ничего не скрыто. Чтобы скрыть игру, нажми на карточку правой кнопкой.
+Nothing is hidden yet. To hide a game, right-click its card.
+Noch nichts ausgeblendet. Klicke mit der rechten Maustaste auf eine Karte, um ein Spiel auszublenden.
+
+Показать Steam
+Show Steam
+Steam zeigen
+
+Показать в Finder
+Show in Finder
+Im Finder zeigen
+
+Показать журнал
+Show log
+Protokoll zeigen
+
+Показать игры
+Show games
+Spiele zeigen
+
+Показать игры {1}
+Show games of {1}
+Spiele von {1} zeigen
+
+Показать окно Steam
+Show the Steam window
+Steam-Fenster zeigen
+
+Показывать FPS в игре
+Show FPS in games
+FPS im Spiel anzeigen
+
+Полночь
+Midnight
+Mitternacht
+
+Поменяй что-то одно и попробуй снова.
+Change one thing and try again.
+Ändere eine Sache und versuch es noch mal.
+
+Помогает играм примерно до 2012 года
+Helps games from before about 2012
+Hilft Spielen bis etwa 2012
+
+Помогает, только если игра сама рисует меньше экрана. Работает с DirectX 11
+Only helps if the game itself renders below screen size. Works with DirectX 11
+Hilft nur, wenn das Spiel selbst kleiner als der Bildschirm rendert. Funktioniert mit DirectX 11
+
+Попробовать ещё раз
+Try again
+Noch mal versuchen
+
+Попробуй ещё раз или выбери другую папку.
+Try again or choose another folder.
+Versuch es noch mal oder wähl einen anderen Ordner.
+
+Попробуй ещё раз. Если не поможет, открой настройки игры и смени способ запуска.
+Try again. If that doesn't help, open the game settings and change how it starts.
+Versuch es noch mal. Wenn das nicht hilft, ändere in den Spieleinstellungen die Startart.
+
+Порядок
+Order
+Reihenfolge
+
+После входа Basalt покажет игры того аккаунта, в который войдёшь
+After signing in, Basalt shows the games of that account
+Nach der Anmeldung zeigt Basalt die Spiele dieses Kontos
+
+Последний запуск
+Last played
+Zuletzt gespielt
+
+Последний запуск {1}
+Last played {1}
+Zuletzt gespielt: {1}
+
+Последняя игра
+Last played game
+Zuletzt gespieltes Spiel
+
+При запуске открывать
+Open at start
+Beim Start öffnen
+
+Принимаю, установить
+Accept and install
+Akzeptieren und installieren
+
+Приятной игры!
+Have fun!
+Viel Spaß!
+
+Проверь интернет. Если он работает, открой Steam и посмотри, что он пишет.
+Check your internet. If it works, open Steam and see what it says.
+Prüfe dein Internet. Wenn es funktioniert, öffne Steam und schau, was dort steht.
+
+Проверь, как написано «{1}».
+Check the spelling of “{1}”.
+Prüfe die Schreibweise von „{1}“.
+
+Проверь, что приложение Steam установлено на этом Mac.
+Check that the Steam app is installed on this Mac.
+Prüfe, ob die Steam-App auf diesem Mac installiert ist.
+
+Просторно
+Roomy
+Weit
+
+Прочитать список Steam заново
+Read the Steam list again
+Steam-Liste neu einlesen
+
+Прятать игры без обложки
+Hide games without a cover
+Spiele ohne Cover ausblenden
+
+Размер
+Size
+Größe
+
+Размер на диске
+Size on disk
+Größe auf der Festplatte
+
+Размыть картинку
+Blur the picture
+Bild weichzeichnen
+
+Разработчик не указал, какая видеокарта нужна, поэтому оценить нельзя.
+The developer did not say which graphics card is needed, so there is no estimate.
+Der Entwickler nennt keine Grafikkarte, daher gibt es keine Schätzung.
+
+распаковка
+unpacking
+Entpacken
+
+Распаковываю
+Unpacking
+Wird entpackt
+
+Распаковываю и проверяю подпись Apple.
+Unpacking and checking Apple's signature.
+Wird entpackt, die Signatur von Apple wird geprüft.
+
+Расстояние
+Spacing
+Abstand
+
+Родная версия для Mac, самый быстрый вариант.
+Native Mac version, the fastest option.
+Native Mac-Version, die schnellste Variante.
+
+Ряды с играми
+Game rows
+Spielereihen
+
+Сам выберет
+Automatic
+Automatisch
+
+Самая чёткая картинка
+The sharpest picture
+Das schärfste Bild
+
+Сапфир
+Sapphire
+Saphir
+
+Сброс
+Reset
+Zurücksetzen
+
+Сбросить
+Reset
+Zurücksetzen
+
+Свой цвет
+Custom color
+Eigene Farbe
+
+Своя картинка
+Own picture
+Eigenes Bild
+
+Сделать быстрее
+Make it faster
+Schneller machen
+
+Серверы с защитой VAC могут не пустить на Mac.
+Servers protected by VAC may refuse a Mac.
+VAC-geschützte Server lassen Macs eventuell nicht zu.
+
+Скачай файл у Apple
+Download the file from Apple
+Lade die Datei von Apple
+
+Скачанные
+Downloaded
+Installiert
+
+Скачать Steam для Mac
+Get Steam for Mac
+Steam für Mac laden
+
+Скачать и установить
+Download and install
+Laden und installieren
+
+Скачивается
+Downloading
+Wird geladen
+
+Скачивается, {1}%
+Downloading, {1}%
+Wird geladen, {1} %
+
+Скачиваю движок и Steam
+Downloading the engine and Steam
+Engine und Steam werden geladen
+
+Скорее не потянет
+Probably too heavy
+Wohl zu schwer
+
+Скорость
+Performance
+Leistung
+
+Скрытые игры
+Hidden games
+Ausgeblendete Spiele
+
+Скрыть
+Hide
+Ausblenden
+
+Скрыть из библиотеки
+Hide from library
+In der Bibliothek ausblenden
+
+Слива
+Plum
+Pflaume
+
+Случайная
+Random
+Zufällig
+
+Смотрю требования игры в магазине Steam.
+Looking up the game’s requirements in the Steam store.
+Die Anforderungen des Spiels werden im Steam-Shop abgerufen.
+
+Сначала закрой игру
+Close the game first
+Beende zuerst das Spiel
+
+Соберёт журнал в один файл без личных данных. Отправляешь его ты сам
+Puts the log into one file without personal data. You send it yourself
+Packt das Protokoll ohne persönliche Daten in eine Datei. Verschicken musst du sie selbst
+
+Собираю библиотеку
+Collecting your library
+Bibliothek wird gesammelt
+
+Собрать отчёт
+Create report
+Bericht erstellen
+
+Сортировка
+Sort by
+Sortierung
+
+Сортировка: {1}
+Sort by: {1}
+Sortierung: {1}
+
+Список игр
+Game list
+Spieleliste
+
+Способ запуска
+How it starts
+Startart
+
+Средние
+Medium
+Mittel
+
+Ставится один раз: загрузка {1}, на диске около 2 ГБ.
+Installed once: {1} download, about 2 GB on disk.
+Einmalige Installation: Download {1}, etwa 2 GB auf der Festplatte.
+
+Ставлю Rosetta
+Installing Rosetta
+Rosetta wird installiert
+
+Ставлю Steam
+Installing Steam
+Steam wird installiert
+
+Ставятся одной кнопкой: загрузка {1}, на диске около 2 ГБ
+One button installs both: {1} download, about 2 GB on disk
+Ein Knopf installiert beides: Download {1}, etwa 2 GB auf der Festplatte
+
+Стиль {1}
+{1} style
+Stil {1}
+
+Стоит Windows-версия. У игры есть и родная для Mac, она быстрее.
+The Windows version is installed. There’s also a native Mac version, which is faster.
+Die Windows-Version ist installiert. Es gibt auch eine native Mac-Version, die schneller ist.
+
+Столько кадров в секунду игра показала на твоём Mac в прошлый раз.
+That is how many frames per second the game showed on your Mac last time.
+So viele Bilder pro Sekunde zeigte das Spiel zuletzt auf deinem Mac.
+
+Строгие
+Sharp
+Eckig
+
+Считаю
+Estimating
+Wird geschätzt
+
+Счётчик кадров в углу экрана
+A frame counter in the corner of the screen
+Ein Bildzähler in der Bildschirmecke
+
+Твоя библиотека
+Your library
+Deine Bibliothek
+
+Текст поверх фона читается легче
+Makes text over the background easier to read
+Text auf dem Hintergrund ist leichter lesbar
+
+Тихий режим
+Quiet mode
+Leiser Modus
+
+Только Windows
+Windows only
+Nur Windows
+
+Только значки
+Icons only
+Nur Symbole
+
+Ты играл {1}
+You played for {1}
+Du hast {1} gespielt
+
+Тёмный
+Dark
+Dunkel
+
+Убрать из избранного
+Remove from favorites
+Aus Favoriten entfernen
+
+Увидеть свои игры
+See your games
+Deine Spiele sehen
+
+Углы
+Corners
+Ecken
+
+Удалить
+Delete
+Löschen
+
+Удалить {1}
+Delete {1}
+{1} löschen
+
+Удалить «{1}»?
+Delete “{1}”?
+„{1}“ löschen?
+
+Удалить журнал
+Delete log
+Protokoll löschen
+
+Удалить игру
+Delete game
+Spiel löschen
+
+Удалить с диска…
+Delete from disk…
+Von der Festplatte löschen …
+
+Удаляю
+Deleting
+Wird gelöscht
+
+Удиви меня
+Surprise me
+Überrasch mich
+
+Уже играл
+Played
+Bereits gespielt
+
+Уже нашлось игр: {1}. Остальные появятся сами.
+Games found so far: {1}. The rest will appear by themselves.
+Bisher gefundene Spiele: {1}. Der Rest erscheint von selbst.
+
+Узкое меню
+Narrow menu
+Schmales Menü
+
+Ускорение старых игр
+Speed up old games
+Alte Spiele beschleunigen
+
+Ускорять старые вычисления
+Speed up older math
+Ältere Berechnungen beschleunigen
+
+Устанавливаю DirectX 12
+Installing DirectX 12
+DirectX 12 wird installiert
+
+Установить
+Install
+Installieren
+
+Установить движок
+Install engine
+Engine installieren
+
+установка Steam
+installing Steam
+Steam installieren
+
+Установка идёт через Steam для Windows.
+Steam for Windows will install it.
+Die Installation läuft über Steam für Windows.
+
+Файл {1} скачался с ошибкой. Попробуй ещё раз.
+The file {1} was damaged during download. Try again.
+Die Datei {1} wurde fehlerhaft geladen. Versuche es erneut.
+
+Файл не открылся. Возможно, он скачался не до конца. Скачай его ещё раз.
+The file did not open. The download may be incomplete. Download it again.
+Die Datei lässt sich nicht öffnen. Vielleicht wurde sie nicht ganz geladen. Lade sie noch einmal.
+
+Файлы движка изменены. Удали движок и установи его ещё раз.
+The engine files were changed. Remove the engine and install it again.
+Die Engine-Dateien wurden geändert. Entferne die Engine und installiere sie neu.
+
+Фон
+Background
+Hintergrund
+
+Хочешь быстрее?
+Want it faster?
+Soll es schneller sein?
+
+Цвет кнопок
+Button colour
+Farbe der Knöpfe
+
+Цвет от игры
+Colour from the game
+Farbe vom Spiel
+
+Цвет фона
+Background colour
+Hintergrundfarbe
+
+Цвета
+Colors
+Farben
+
+Число игр
+Game count
+Anzahl der Spiele
+
+Читаю библиотеку
+Reading your library
+Bibliothek wird gelesen
+
+Что важнее?
+What matters more?
+Was ist wichtiger?
+
+Что показывать
+What to show
+Was angezeigt wird
+
+Что-то пошло не так. Попробуй ещё раз, а если не поможет, собери отчёт в настройках.
+Something went wrong. Try again, and if that doesn't help, create a report in settings.
+Etwas ist schiefgelaufen. Versuch es noch mal, und wenn das nicht hilft, erstell in den Einstellungen einen Bericht.
+
+Чёрный
+Black
+Schwarz
+
+Чёткое увеличение MetalFX
+Sharp MetalFX upscaling
+Scharfe MetalFX-Skalierung
+
+Шаг {1} из {2}. Можно пользоваться Basalt, установка идёт в фоне.
+Step {1} of {2}. You can keep using Basalt, this runs in the background.
+Schritt {1} von {2}. Du kannst Basalt weiter benutzen, das läuft im Hintergrund.
+
+Широкие
+Wide
+Breit
+
+Шла нормально
+Ran fine
+Lief ordentlich
+
+Шла плавно
+Ran smoothly
+Lief flüssig
+
+Это версия {1}, а Basalt работает с {2}. Скачай её по кнопке ниже.
+This is version {1}, but Basalt works with {2}. Download that one with the button below.
+Das ist Version {1}, Basalt arbeitet aber mit {2}. Lade sie mit dem Knopf unten.
+
+Это не тот файл. Нужен {1} с сайта Apple.
+This is not the right file. You need {1} from Apple's website.
+Das ist die falsche Datei. Du brauchst {1} von der Apple-Website.
+
+Этой игре нужен DirectX 12
+This game needs DirectX 12
+Dieses Spiel braucht DirectX 12
+
+Этот Mac
+This Mac
+Dieser Mac
+
+Язык
+Language
+Sprache
+
+Янтарь
+Amber
+Bernstein
+
+Яркая
+Vivid
+Kräftig
+
+Яркий
+Vivid
+Kräftig
+
+Яркость
+Brightness
+Helligkeit
+"""#
+}

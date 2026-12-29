@@ -1,0 +1,32 @@
+#!/bin/zsh
+# Все проверки движка: примерно минута. Работает в отдельной среде Bottles/Test, игры и Steam не трогает.
+here="${0:A:h}"; base="$HOME/Library/Application Support/Basalt"; tmp=$(mktemp -d); failed=0
+export WINEPREFIX="$base/Bottles/Test"
+[[ -d "$WINEPREFIX/drive_c" ]] || { echo "Создаю тестовую среду…"; mkdir -p "$WINEPREFIX"; "$here/../run.sh" wineboot -i >/dev/null 2>&1
+  for pair in x86_64-windows:system32 i386-windows:syswow64; do cp "$base/Engine/dxmt/${pair%:*}/winemetal.dll" "$WINEPREFIX/drive_c/windows/${pair#*:}/"; done; }
+try() { # название, исходник, ключи сборки
+  python3 "$here/winlink.py" "$here/$2" $tmp/t.exe ${=3} 2>/dev/null || { echo "ОШИБКА $1: не собралось"; failed=1; return; }
+  if perl -e 'alarm 40; exec @ARGV' "$here/../run.sh" $tmp/t.exe > $tmp/out.txt 2>/dev/null; then echo "OK     $1: $(grep -a '[^[:space:]]' $tmp/out.txt | tail -1 | tr -d '\r')"; else echo "ОШИБКА $1"; tail -5 $tmp/out.txt; failed=1; fi
+}
+try "Direct3D 11, 64 бита" d3d11.c ""
+try "Direct3D 11, 32 бита" d3d11.c --32
+try "Direct3D 9, 32 бита" d3d9.c --32
+try "буферы Direct3D 9" d3d9buffers.c --32
+try "ожидания потоков, 64 бита" sync.c ""
+try "ожидания потоков, 32 бита" sync.c --32
+# Счётчик кадров для итога игры: программа лежит там же, где игры Steam, и число кадров должно совпасть с её собственным.
+game="$WINEPREFIX/drive_c/steamapps/common/BasaltTest"; mkdir -p "$game"; : > $tmp/games.txt
+python3 "$here/winlink.py" "$here/d3d11.c" "$game/t.exe" 2>/dev/null
+BASALT_GAMES=$tmp/games.txt perl -e 'alarm 40; exec @ARGV' "$here/../run.sh" 'C:\steamapps\common\BasaltTest\t.exe' > $tmp/out.txt 2>/dev/null
+drawn=$(grep -a DONE $tmp/out.txt | tr -dc 0-9); IFS=$'\t' read -r name started seconds active counted slow < <(cat $tmp/Played/*.txt 2>/dev/null)
+# Запись отстаёт не больше чем на 5 секунд, а первая секунда не считается.
+if [[ "$name" = BasaltTest && ${counted:-0} -gt 0 && $counted -le ${drawn:-0} ]] && (( active > 3000 )); then echo "OK     счётчик кадров: $counted из $drawn за $((active / 1000)) с"
+else echo "ОШИБКА счётчик кадров: $name $counted из $drawn"; failed=1; fi
+rm -f "$game/t.exe"; rmdir "$game" "${game:h}" "${game:h:h}" 2>/dev/null
+export BASALT_X87=1
+try "математика D3DX" d3dx.c "--32 -march=pentium4"
+for seed in 101 102 103 104; do
+  ( "$here/x87check.sh" $seed 300 $([[ $((seed % 2)) = 0 ]] && echo -march=pentium3 || echo -march=i586) > $tmp/$seed.txt; echo $? > $tmp/$seed.code ) &
+done; wait
+for seed in 101 102 103 104; do [[ $(<$tmp/$seed.code) = 0 ]] && echo "OK     x87, набор $seed: $(grep -a compared $tmp/$seed.txt)" || { echo "ОШИБКА x87, набор $seed"; cat $tmp/$seed.txt; failed=1; }; done
+rm -rf $tmp; exit $failed

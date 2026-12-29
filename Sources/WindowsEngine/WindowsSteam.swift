@@ -1,0 +1,242 @@
+import Darwin
+import Foundation
+
+/// Windows-версия Steam внутри движка: запуск, состояние, игры.
+public struct WindowsSteam: Sendable {
+    public struct Status: Equatable, Sendable {
+        public var isRunning = false
+        public var isSignedIn = false
+        /// Steam войдёт сам, без пароля.
+        public var hasSavedLogin = false
+        /// Папка запущенной игры в `steamapps/common`, маленькими буквами.
+        public var runningFolder: String?
+        public init() {}
+    }
+
+    public let home: EngineHome
+    /// Программу Windows не удалось даже запустить.
+    public var onFailure: (@Sendable (Error) -> Void)?
+    private static let program = "C:\\Program Files (x86)\\Steam\\steam.exe"
+
+    public init(home: EngineHome) { self.home = home }
+
+    public func status() -> Status {
+        var status = Status()
+        for (pid, command) in commands() {
+            let lower = command.lowercased()
+            if lower.contains("\\steam\\steam.exe") { status.isRunning = true }
+            if let range = lower.range(of: "\\steamapps\\common\\") {
+                status.runningFolder = lower[range.upperBound...].split(separator: "\\").first.map(String.init)
+            } else if status.runningFolder == nil, Self.isRelative(lower) {
+                // Своё окно запуска игры открывает её без полного пути. Тогда смотрим, в какой папке она работает.
+                status.runningFolder = Self.gameFolder(in: Self.currentFolder(of: pid))
+            }
+        }
+        status.isSignedIn = status.isRunning && lastConnectionState() == "Logged On"
+        status.hasSavedLogin = hasSavedLogin
+        return status
+    }
+
+    private var users: URL { home.steam.appending(path: "config/loginusers.vdf") }
+
+    /// Файлы, в которых Steam держит ключ входа. Basalt их не читает, а при выходе удаляет.
+    private var savedLogins: [URL] {
+        let people = home.drive.appending(path: "users")
+        return ((try? FileManager.default.contentsOfDirectory(atPath: people.path)) ?? [])
+            .map { people.appending(path: "\($0)/AppData/Local/Steam/local.vdf") }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    var hasSavedLogin: Bool {
+        guard !savedLogins.isEmpty, let text = try? String(contentsOf: users, encoding: .utf8) else { return false }
+        return text.range(of: #""RememberPassword"\s+"1""#, options: .regularExpression) != nil
+    }
+
+    /// Команды процессов, запущенных именно нашим Wine. Чужие копии Wine сюда не попадают.
+    private func commands() -> [(pid_t, String)] {
+        let prefix = home.engine.path
+        var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
+        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        var path = [CChar](repeating: 0, count: 4096)
+        return pids.prefix(Int(max(count, 0))).compactMap { pid in
+            guard proc_pidpath(pid, &path, UInt32(path.count)) > 0,
+                  String(decoding: path.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self).hasPrefix(prefix) else { return nil }
+            var name = [CTL_KERN, KERN_PROCARGS2, pid], size = 0
+            guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > 4 else { return nil }
+            var buffer = [UInt8](repeating: 0, count: size)
+            guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return nil }
+            // Дальше первых килобайт идут переменные окружения, а в них тоже есть пути.
+            let total = Int(buffer[0]) | Int(buffer[1]) << 8
+            let parts = buffer[4..<size].split(separator: 0, omittingEmptySubsequences: true).prefix(total + 1).dropFirst()
+            return (pid, parts.map { String(decoding: $0, as: UTF8.self) }.joined(separator: " "))
+        }
+    }
+
+    /// «cof.exe -game cryoffear», а не «C:\…\cof.exe».
+    static func isRelative(_ command: String) -> Bool {
+        guard let end = command.range(of: ".exe") else { return false }
+        return !command[..<end.lowerBound].contains(":\\") && !command.hasPrefix("/") && !command.hasPrefix("-")
+    }
+
+    static func gameFolder(in path: String?) -> String? {
+        guard let path = path?.lowercased(), let range = path.range(of: "/steamapps/common/") else { return nil }
+        return path[range.upperBound...].split(separator: "/").first.map(String.init)
+    }
+
+    private static func currentFolder(of pid: pid_t) -> String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        return withUnsafeBytes(of: &info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+
+    /// Последнее состояние связи из журнала Steam: «Logged On», «Logged Off», «Connecting»…
+    func lastConnectionState() -> String? {
+        let file = home.steam.appending(path: "logs/connection_log.txt")
+        guard let handle = try? FileHandle(forReadingFrom: file), let end = try? handle.seekToEnd() else { return nil }
+        defer { try? handle.close() }
+        try? handle.seek(toOffset: end > 60_000 ? end - 60_000 : 0)
+        guard let data = try? handle.readToEnd() else { return nil }
+        return Self.connectionState(in: String(decoding: data, as: UTF8.self))
+    }
+
+    static func connectionState(in log: String) -> String? {
+        for line in log.split(whereSeparator: \.isNewline).reversed() {
+            // [2026-12-28 21:35:30] [Logged On, 0, 7] ...
+            guard let start = line.range(of: "] [")?.upperBound, let comma = line[start...].firstIndex(of: ",") else { continue }
+            let state = line[start..<comma]
+            if state.count < 20, state.first?.isUppercase == true { return String(state) }
+        }
+        return nil
+    }
+
+    // MARK: - Действия
+
+    /// Запускает Steam. После обновления клиент закрывается сам, тогда запускаем его снова.
+    public func start(_ arguments: [String] = []) {
+        let home = home, onFailure = onFailure
+        Task.detached {
+            var arguments = arguments
+            for _ in 0..<5 {
+                let process = home.makeProcess([Self.program, "-no-cef-sandbox", "-cef-use-vulkan"] + arguments)
+                try? FileManager.default.createDirectory(at: home.logs, withIntermediateDirectories: true)
+                let log = home.logs.appending(path: "steam.log")
+                // Журнал выключен: сообщения Steam тоже не храним.
+                if Journal.shared.isOn {
+                    FileManager.default.createFile(atPath: log.path, contents: nil)
+                    process.standardError = (try? FileHandle(forWritingTo: log)) ?? FileHandle.nullDevice
+                }
+                let started = Date()
+                Journal.shared.note("Steam", "запускаю \(arguments.joined(separator: " "))")
+                do {
+                    let code = try await process.finish(within: 60 * 60 * 24 * 7)
+                    Journal.shared.note("Steam", "закрылся, код \(code), работал \(Int(-started.timeIntervalSinceNow)) с", code == 0 ? .info : .warning)
+                } catch {
+                    Journal.shared.fail("Steam", "не запускается", error)
+                    onFailure?(error)
+                    return
+                }
+                guard Self.closedAfterUpdate(home.steam.appending(path: "logs/bootstrap_log.txt"), since: started) else { return }
+                arguments = arguments.filter { !$0.hasPrefix("-silent") }
+            }
+        }
+    }
+
+    static func closedAfterUpdate(_ log: URL, since: Date) -> Bool {
+        guard let changed = (try? FileManager.default.attributesOfItem(atPath: log.path))?[.modificationDate] as? Date, changed > since,
+              let text = try? String(contentsOf: log, encoding: .utf8) else { return false }
+        return text.split(whereSeparator: \.isNewline).suffix(3).contains { $0.contains("Update complete, launching Steam") }
+    }
+
+    public func play(_ id: Int, isRunning: Bool) {
+        if isRunning { send(["-applaunch", String(id)]) } else { start(["-silent", "-applaunch", String(id)]) }
+    }
+
+    public func install(_ id: Int, isRunning: Bool) {
+        if isRunning { send(["steam://install/\(id)"]) } else { start(["steam://install/\(id)"]) }
+    }
+
+    /// Steam сам переспросит и сам удалит файлы.
+    public func uninstall(_ id: Int, isRunning: Bool) {
+        if isRunning { send(["steam://uninstall/\(id)"]) } else { start(["steam://uninstall/\(id)"]) }
+    }
+
+    public func showWindow(isRunning: Bool) {
+        if isRunning { send(["steam://open/main"]) } else { start() }
+    }
+
+    public func quit() async {
+        _ = try? await home.run([Self.program, "-shutdown"], seconds: 20)
+    }
+
+    /// Закрывает Steam и стирает сохранённый вход: дальше он попросит пароль. Игры не трогает.
+    /// `false`: Steam не закрылся, ничего не изменено.
+    public func signOut() async -> Bool {
+        if status().isRunning {
+            await quit()
+            for _ in 0..<25 where status().isRunning { try? await Task.sleep(for: .seconds(1)) }
+            // Работающий Steam записал бы вход обратно.
+            guard !status().isRunning else {
+                Journal.shared.warn("Steam", "выход: Steam не закрылся за отведённое время")
+                return false
+            }
+        }
+        guard forgetLogin() else {
+            Journal.shared.fail("Steam", "выход: сохранённый вход не удалился")
+            return false
+        }
+        _ = try? await home.run(["reg", "add", "HKCU\\Software\\Valve\\Steam", "/v", "AutoLoginUser", "/t", "REG_SZ", "/d", "", "/f"], seconds: 30)
+        return !hasSavedLogin
+    }
+
+    func forgetLogin() -> Bool {
+        for file in savedLogins {
+            do { try FileManager.default.removeItem(at: file) } catch { return false }
+        }
+        if let text = try? String(contentsOf: users, encoding: .utf8) {
+            let clean = text.replacingOccurrences(of: #""(RememberPassword|AutoLogin)"(\s+)"1""#, with: "\"$1\"$2\"0\"", options: .regularExpression)
+            try? clean.write(to: users, atomically: true, encoding: .utf8)
+        }
+        // Кеш купленных игр общий на все аккаунты. Steam соберёт его заново, а чужие игры не смешаются с новыми.
+        try? FileManager.default.removeItem(at: home.steam.appending(path: "appcache/packageinfo.vdf"))
+        return true
+    }
+
+    private func send(_ arguments: [String]) {
+        let home = home
+        let onFailure = onFailure
+        Journal.shared.note("Steam", "прошу \(arguments.joined(separator: " "))")
+        Task.detached {
+            do { _ = try await home.run([Self.program] + arguments, seconds: 60) } catch {
+                Journal.shared.fail("Steam", "просьба не дошла", error)
+                onFailure?(error)
+            }
+        }
+    }
+
+    /// Настройки скорости по папкам игр. Файл читает Engine/metalbridge.c при запуске каждой игры.
+    public func writeGameList(_ options: [String: String]) {
+        let text = options.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { "\($0.key)\t\($0.value)\n" }.joined()
+        guard (try? String(contentsOf: home.gameList, encoding: .utf8)) != text else { return }
+        do { try text.write(to: home.gameList, atomically: true, encoding: .utf8) } catch { Journal.shared.fail("движок", "настройки игр не записались", error) }
+    }
+
+    /// Уменьшает картинку игры на Unity или возвращает родной размер. Остальные игры не трогает.
+    public func applyScale(_ scale: Double, folder: String, screen: (width: Int, height: Int)) async {
+        guard let game = UnityGame(folder: home.gameFolder(folder)) else { return }
+        var scaled = Set(((try? String(contentsOf: home.scaledList, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init))
+        guard scale < 1 || scaled.contains(folder) else { return }
+        let file = home.drive.appending(path: "basalt-size.reg")
+        do {
+            try game.registryFile(scale: scale, screen: screen).write(to: file, atomically: true, encoding: .utf16)
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard try await home.run(["regedit", "/S", "C:\\basalt-size.reg"], seconds: 20) == 0 else { return Journal.shared.warn("движок", "размер картинки не применился") }
+        } catch { return Journal.shared.fail("движок", "размер картинки не применился", error) }
+        if scale < 1 { scaled.insert(folder) } else { scaled.remove(folder) }
+        try? scaled.sorted().joined(separator: "\n").write(to: home.scaledList, atomically: true, encoding: .utf8)
+    }
+
+    /// Закрывает большое окно Steam, как крестиком. Steam остаётся работать в фоне.
+    public func closeWindow() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("app.basalt.close-steam-window" as CFString), nil, nil, true)
+    }
+}

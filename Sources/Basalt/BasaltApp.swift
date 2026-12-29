@@ -1,0 +1,128 @@
+import SwiftUI
+import WindowsEngine
+
+@main
+enum Launcher {
+    @MainActor static func main() {
+        #if DEBUG
+        if CommandLine.arguments.count > 1 { Journal.shared.move(to: .temporaryDirectory.appending(path: "basalt-check-logs")) }
+        if Snapshots.checksClicks { return Snapshots.runClickChecks() }
+        if let folder = Snapshots.checksLanguages { return Snapshots.runLanguages(into: folder) }
+        if let folder = Snapshots.directX12Folder { return Snapshots.runDirectX12(into: folder) }
+        if let folder = Snapshots.growFolder { return Snapshots.runGrow(into: folder) }
+        if let folder = Snapshots.requestedFolder { return Snapshots.run(into: folder) }
+        #endif
+        let preferences = Preferences()
+        preferences.saveMenuLanguage()
+        Journal.shared.isOn = preferences.keepsJournal
+        Health.start()
+        BasaltApp.main()
+    }
+}
+
+struct BasaltApp: App {
+    @State private var store = LibraryStore()
+    @State private var preferences = Preferences()
+    @State private var navigator = Navigator()
+    @State private var engine = EngineStore()
+    @State private var speed = SpeedStore()
+
+    var body: some Scene {
+        Window("Basalt", id: "main") {
+            RootView()
+                .environment(store)
+                .environment(preferences)
+                .environment(navigator)
+                .environment(engine)
+                .environment(speed)
+                .frame(minWidth: 960, minHeight: 620)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1280, height: 820)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button(tr("Настройки…")) { navigator.show(.settings) }.keyboardShortcut(",").disabled(store.account == nil)
+            }
+            CommandGroup(after: .toolbar) {
+                Button(tr("Обновить библиотеку")) { Task { await store.reload() } }
+                    .keyboardShortcut("r").disabled(store.account == nil)
+            }
+        }
+    }
+}
+
+private struct LoadKey: Equatable { let isOn: Bool, games: Int }
+
+struct RootView: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(Preferences.self) private var preferences
+    @Environment(Navigator.self) private var navigator
+    @Environment(EngineStore.self) private var engine
+    @Environment(SpeedStore.self) private var speed
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var macGames = MacGames()
+
+    /// Через сколько секунд проверять состояние. `nil`: не проверять.
+    private var pace: Double? {
+        if engine.isLaunching { return 1 }
+        if engine.isPlaying { return 5 }
+        guard scenePhase == .active else { return nil }
+        if store.account == nil || store.isCollecting { return 2 }
+        return navigator.game != nil ? 2 : 5
+    }
+
+    var body: some View {
+        Group {
+            if store.account == nil { WelcomeView() } else { MainView() }
+        }
+        .overlay(alignment: .bottom) { ProblemBanner() }
+        .foregroundStyle(.white)
+        .tint(preferences.accentColor)
+        .preferredColorScheme(.dark)
+        .task {
+            navigator.show(preferences.startScreen.screen)
+            engine.requiredDirectX = { [speed] in speed.entries[$0]?.directX }
+            macGames.watch(started: { folder in
+                if let id = store.game(inFolder: folder) { engine.nativeStarted(id) }
+            }, ended: { folder, seconds in
+                if let id = store.game(inFolder: folder) { engine.history.add(id, seconds: seconds) }
+            })
+            await store.start()
+            await engine.start()
+        }
+        // Следим за тем, что скачано, удалено и запущено. Во время игры только за ней и редко, чтобы не мешать.
+        .task(id: pace) {
+            while let pace, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(pace))
+                guard !Task.isCancelled else { continue }
+                await engine.refresh(games: store.games, settings: preferences.values)
+                if engine.connection == .signedIn { await store.followEngine() }
+                guard !engine.isPlaying, store.account != nil else { continue }
+                await store.refreshInstalls()
+                await store.reloadIfChanged()
+            }
+        }
+        // Вышли из Steam: чужая библиотека на экране не остаётся.
+        .onChange(of: engine.connection) { old, new in
+            if old == .leaving, new == .signedOut {
+                navigator.show(preferences.startScreen.screen)
+                store.disconnect()
+            }
+        }
+        .onChange(of: preferences.keepsJournal) { _, isOn in
+            if !isOn { Journal.shared.note("программа", "журнал выключили") }
+            Journal.shared.isOn = isOn
+            if isOn { Health.mark() } else { Health.unmark() }
+        }
+        .onChange(of: navigator.game) { _, game in speed.open(game) }
+        .task(id: LoadKey(isOn: preferences.showsSpeed, games: store.games.count)) {
+            while preferences.showsSpeed, !store.games.isEmpty, !Task.isCancelled {
+                await speed.load(store.speedOrder(engine))
+                try? await Task.sleep(for: .seconds(600))
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await store.reload() } }
+        }
+    }
+}

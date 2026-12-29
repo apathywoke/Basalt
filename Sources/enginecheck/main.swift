@@ -1,0 +1,228 @@
+import Foundation
+import SteamLibrary
+@testable import WindowsEngine
+
+// Проверки движка из терминала:
+//   enginecheck unit                          разбор журналов и правка Rosetta, без запуска Windows
+//   enginecheck report                        отчёт из настоящих журналов: нет ли в нём личного
+//   enginecheck status                        что сейчас с движком пользователя
+//   enginecheck steam                         открыть и закрыть Steam движка
+//   enginecheck install <папка> <библиотеки>  полная установка с нуля в указанную папку
+let arguments = CommandLine.arguments.dropFirst()
+var failures = 0
+@MainActor func check(_ name: String, _ passed: Bool) {
+    print(passed ? "OK    " : "ОШИБКА", name)
+    if !passed { failures += 1 }
+}
+
+switch arguments.first {
+case "unit":
+    check("вход выполнен", WindowsSteam.connectionState(in: "[2026-12-28 21:35:30] [Connected, 0, 7] a\n[2026-12-28 21:35:31] [Logged On, 4, 7] [U:1:1] b\n[2026-12-28 21:35:32] IPv6 [x] test\n") == "Logged On")
+    check("вход закончился", WindowsSteam.connectionState(in: "[t] [Logged On, 4, 7] b\r\n[t] [Logged Off, 0, 0] c\r\n") == "Logged Off")
+    check("пустой журнал", WindowsSteam.connectionState(in: "") == nil)
+    let log = URL.temporaryDirectory.appending(path: "basalt-bootstrap-\(UUID().uuidString).txt")
+    try "a\n[t] Update complete, launching Steam...\n[t] Shutdown\n".write(to: log, atomically: true, encoding: .utf8)
+    check("Steam закрылся после обновления", WindowsSteam.closedAfterUpdate(log, since: .distantPast))
+    check("старый журнал не считается", !WindowsSteam.closedAfterUpdate(log, since: .distantFuture))
+    try "[t] Verification complete\n[t] Shutdown\n".write(to: log, atomically: true, encoding: .utf8)
+    check("обычное закрытие не перезапускает", !WindowsSteam.closedAfterUpdate(log, since: .distantPast))
+    try? FileManager.default.removeItem(at: log)
+    let home = EngineHome(), copy = URL.temporaryDirectory.appending(path: "basalt-wow64-\(UUID().uuidString).dll")
+    try FileManager.default.copyItem(at: home.engine.appending(path: "original/x86_64-windows/wow64cpu.dll"), to: copy)
+    try Wow64Patch.apply(to: copy)
+    check("правка Rosetta совпадает с проверенной", try Data(contentsOf: copy).sha256 == Wow64Patch.patched)
+    try Wow64Patch.apply(to: copy)
+    try Data("другой файл".utf8).write(to: copy)
+    check("незнакомый файл не меняется", (try? Wow64Patch.apply(to: copy)) == nil && (try? Data(contentsOf: copy)) == Data("другой файл".utf8))
+    try? FileManager.default.removeItem(at: copy)
+    // Режим DirectX 12: поддельный образ не подключается.
+    let fakeDisk = URL.temporaryDirectory.appending(path: "basalt-disk-\(UUID().uuidString)"), fakeLib = fakeDisk.appending(path: "Fake/redist/lib")
+    for name in ["external/libd3dshared.dylib", "external/D3DMetal.framework/D3DMetal", "wine/x86_64-windows/d3d12.dll", "wine/x86_64-windows/dxgi.dll"] {
+        let file = fakeLib.appending(path: name)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: file)
+    }
+    check("неполный образ не считается набором Apple", DirectX12.findImage(in: fakeDisk) == nil)
+    try FileManager.default.createDirectory(at: fakeLib.appending(path: "wine/x86_64-unix"), withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: fakeLib.appending(path: "wine/x86_64-unix/d3d12.so"))
+    let fakeImage = DirectX12.findImage(in: fakeDisk), empty = EngineHome(root: fakeDisk.appending(path: "home"))
+    let refused = DirectX12(home: empty, support: fakeDisk)
+    var problem: DirectX12.Problem?
+    do { try refused.connect(fakeImage ?? fakeDisk) } catch { problem = error as? DirectX12.Problem }
+    check("файлы без подписи Apple отклоняются и не остаются", fakeImage != nil && problem == .notApple && ((try? FileManager.default.contentsOfDirectory(atPath: empty.root.appending(path: "Downloads").path)) ?? []).isEmpty)
+    try? FileManager.default.removeItem(at: fakeDisk)
+    let played = PlayedSession(line: "Limbo\t1798573965\t600\t590000\t35000\t29\n", ended: Date())
+    check("запись игры читается", played?.folder == "limbo" && played?.fps == 59 && played?.seconds == 600 && abs((played?.slowShare ?? 0) - 0.049) < 0.001)
+    check("битая запись отбрасывается", PlayedSession(line: "Limbo\t1\t2", ended: Date()) == nil && PlayedSession(line: "", ended: Date()) == nil)
+    let diary = URL.temporaryDirectory.appending(path: "basalt-check-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: diary.appending(path: "Played"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: diary) }
+    let alive = ProcessInfo.processInfo.processIdentifier
+    for (pid, frames) in [("999991", 100), ("999992", 35000), ("\(alive)", 50)] {
+        try "Limbo\t1798573965\t600\t590000\t\(frames)\t0\n".write(to: diary.appending(path: "Played/\(pid).txt"), atomically: true, encoding: .utf8)
+    }
+    let diarySteam = WindowsSteam(home: EngineHome(root: diary)), taken = diarySteam.takeSessions()
+    check("из процессов игры берётся главный, идущая не трогается", taken.count == 1 && taken.first?.fps == 59 && diarySteam.takeSessions().isEmpty && FileManager.default.fileExists(atPath: diary.appending(path: "Played/\(alive).txt").path))
+    let config = diary.appending(path: "Bottles/Steam/drive_c/Program Files (x86)/Steam/config/loginusers.vdf"), key = diary.appending(path: "Bottles/Steam/drive_c/users/кто-то/AppData/Local/Steam/local.vdf")
+    let cache = diary.appending(path: "Bottles/Steam/drive_c/Program Files (x86)/Steam/appcache/packageinfo.vdf")
+    for (file, text) in [(cache, "чужие игры"), (config, "\"users\"\n{\n\t\"1\"\n\t{\n\t\t\"PersonaName\"\t\t\"Имя\"\n\t\t\"RememberPassword\"\t\t\"1\"\n\t\t\"AutoLogin\"\t\t\"1\"\n\t}\n}\n"), (key, "проверка")] {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+    check("сохранённый вход виден", diarySteam.hasSavedLogin)
+    let forgot = diarySteam.forgetLogin(), left = try String(contentsOf: config, encoding: .utf8)
+    check("после выхода входа нет, имя осталось", forgot && !diarySteam.hasSavedLogin && !FileManager.default.fileExists(atPath: key.path) && !FileManager.default.fileExists(atPath: cache.path) && left.contains("Имя") && !left.contains("\"1\"\n\t\t\"A") && left.components(separatedBy: "\"0\"").count == 3)
+    var meter = SpeedMeter()
+    check("скорость сразу не показываем", meter.add(0, at: 0) == nil && meter.add(500_000, at: 0.5) == nil)
+    check("скорость считается", meter.add(2_000_000, at: 2) == 1_000_000)
+    for second in 3...30 { _ = meter.add(2_000_000 + Int64(second - 2) * 5_000_000, at: Double(second)) }
+    check("старая скорость забывается", meter.add(147_000_000, at: 31).map { abs($0 - 5_000_000) < 1 } == true)
+    meter.restart()
+    check("при переходе к следующему файлу скорость не мигает", meter.add(150_000_000, at: 32).map { abs($0 - 5_000_000) < 1 } == true)
+    let state = DownloadProgress(received: 100_000_000, total: 300_000_000, speed: 5_000_000)
+    check("доля и время", abs(state.part - 1 / 3) < 0.001 && state.secondsLeft == 40 && DownloadProgress(received: 1, total: 2).secondsLeft == nil)
+    let pages = diary.appending(path: "Logs"), journal = Journal(folder: pages), page = pages.appending(path: "basalt.log")
+    func read() -> String { journal.flush(); return (try? String(contentsOf: page, encoding: .utf8)) ?? "" }
+    journal.note("проверка", "до включения")
+    check("выключенный журнал ничего не пишет", read().isEmpty && !FileManager.default.fileExists(atPath: page.path))
+    try FileManager.default.createDirectory(at: pages, withIntermediateDirectories: true)
+    let ancient = pages.appending(path: "old_dxgi.log")
+    try "x".write(to: ancient, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.modificationDate: Date() - 20 * 86_400], ofItemAtPath: ancient.path)
+    journal.isOn = true
+    check("старые файлы убираются", !FileManager.default.fileExists(atPath: ancient.path))
+    journal.hide("ТайныйИгрок")
+    journal.fail("проверка", "путь /Users/ivan.petrov/Library и C:\\users\\ivan\\x, 76561190000000001 [U:1:123456] тайныйигрок me@mail.com https://a.b/c?token=123&x=1", URLError(.timedOut))
+    let written = read()
+    check("личное вырезано", !["ivan", "7656119", "123456", "йИгрок", "йигрок", "me@mail", "token"].contains { written.contains($0) } && written.contains("/Users/…/Library") && written.contains("NSURLErrorDomain -1001"))
+    for index in 0..<9000 { journal.note("проверка", "строка \(index) " + String(repeating: "а", count: 60)) }
+    let big = read(), old = (try? String(contentsOf: pages.appending(path: "basalt.old.log"), encoding: .utf8)) ?? ""
+    check("журнал не растёт бесконечно", big.contains("строка 8999") && !old.isEmpty && old.utf8.count + big.utf8.count < 2_100_000)
+    let crash = diary.appending(path: "Basalt-1.ips")
+    try "{\"crashReporterKey\" : \"AAAA-1\", \"path\":\"/Users/ivan/x\", \"reason\":\"SIGTRAP\"}".write(to: crash, atomically: true, encoding: .utf8)
+    let archive = try journal.makeReport(system: "Mac /Users/ivan/y", crash: crash), list = Process(), pipe = Pipe()
+    (list.executableURL, list.arguments, list.standardOutput) = (URL(filePath: "/usr/bin/unzip"), ["-p", archive.path], pipe)
+    try list.run()
+    let packed = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    check("отчёт собран и тоже без личного", packed.contains("строка 8999") && packed.contains("SIGTRAP") && !packed.contains("ivan") && !packed.contains("AAAA-1"))
+    try? FileManager.default.removeItem(at: archive.deletingLastPathComponent())
+    journal.isOn = false
+    journal.note("проверка", "после выключения")
+    check("после выключения записей нет", !read().contains("после выключения"))
+    journal.erase()
+    check("журнал стирается целиком", try FileManager.default.contentsOfDirectory(atPath: pages.path).isEmpty)
+    check("игра без полного пути узнаётся", WindowsSteam.isRelative("cof.exe -game cryoffear") && !WindowsSteam.isRelative("c:\\windows\\services.exe") && !WindowsSteam.isRelative("--type=gpu")
+        && WindowsSteam.gameFolder(in: "/a/steamapps/common/Cry of Fear/bin") == "cry of fear" && WindowsSteam.gameFolder(in: "/a/Steam") == nil)
+    check("имя значения Unity", UnityGame.valueName("Screenmanager Resolution Width") == "Screenmanager Resolution Width_h182942802")
+    let unity = UnityGame(company: "Walnut LLC", product: "CASE: Animatronics")
+    let small = unity.registryFile(scale: 0.67, screen: (1710, 1112)), full = unity.registryFile(scale: 1, screen: (1710, 1112))
+    check("уменьшенный размер", small.contains("Use Native_h1405027254\"=dword:00000000") && small.contains("dword:0000047a") && small.contains("[HKEY_CURRENT_USER\\Software\\Walnut LLC\\CASE: Animatronics]"))
+    check("родной размер", full.contains("Use Native_h1405027254\"=dword:00000001") && full.contains("dword:000006ae") && full.contains("dword:00000458"))
+case "status":
+    let home = EngineHome(), steam = WindowsSteam(home: home), start = Date()
+    print("движок готов: \(home.isReady), \(steam.status())")
+    print(String(format: "опрос занял %.1f мс", Date().timeIntervalSince(start) * 1000))
+    let library = Steam(root: home.steam, drive: home.drive)
+    print("игр в движке:", library.installs(), library.installFolders())
+case "scale":
+    // enginecheck scale <папка игры> <доля>: размер картинки Unity-игры, как это делает приложение
+    let list = Array(arguments), steam = WindowsSteam(home: EngineHome())
+    await steam.applyScale(Double(list[2])!, folder: list[1], screen: (1710, 1112))
+    print((try? String(contentsOf: EngineHome().root.appending(path: "scaled.txt"), encoding: .utf8)) ?? "нет списка")
+case "close-window":
+    WindowsSteam(home: EngineHome()).closeWindow()
+    try await Task.sleep(for: .milliseconds(300))
+case "fonts":
+    let home = EngineHome()
+    EngineInstaller(home: home, support: home.engine).linkFonts()
+    let folder = home.drive.appending(path: "windows/Fonts")
+    let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".ttf") }
+    let broken = names.filter { !FileManager.default.fileExists(atPath: folder.appending(path: $0).path) }
+    check("шрифтов в среде Windows: \(names.count), битых ссылок: \(broken.count)", names.count >= 30 && broken.isEmpty)
+case "report":
+    // enginecheck report: собирает отчёт из настоящих журналов и ищет в нём личное. Сами имена не печатает.
+    let home = EngineHome(), names = [Steam(), Steam(root: home.steam, drive: home.drive)].flatMap { (try? $0.accounts()) ?? [] }.flatMap { [$0.displayName, $0.loginName, String($0.id)] }
+    for name in names { Journal.shared.hide(name) }
+    let archive = try Journal.shared.makeReport(system: "проверка\n", crash: nil), list = Process(), pipe = Pipe()
+    (list.executableURL, list.arguments, list.standardOutput) = (URL(filePath: "/usr/bin/unzip"), ["-p", archive.path], pipe)
+    try list.run()
+    let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).lowercased()
+    let found = (names + [NSUserName(), NSFullUserName()]).filter { $0.count > 2 && text.contains($0.lowercased()) }
+    check("в отчёте на \(text.utf8.count / 1000) КБ личного нет, искал \(names.count + 2) имён, нашлось \(found.count)", found.isEmpty && !text.isEmpty)
+    try? FileManager.default.removeItem(at: archive.deletingLastPathComponent())
+case "download":
+    // enginecheck download <адрес> <файл> <байт> <сумма>: загрузчик отдельно, например с сервера, который рвёт связь
+    let list = Array(arguments)
+    guard list.count == 5, let url = URL(string: list[1]), let bytes = Int64(list[3]) else { exit(2) }
+    let target = URL(filePath: list[2]), largest = Locked(Int64(0)), backwards = Locked(false)
+    let item = Component(name: "проверка", source: url, file: target.lastPathComponent, bytes: bytes, sha256: list[4])
+    do {
+        try await Component.fetch([item], into: target.deletingLastPathComponent()) { progress in
+            largest.with { top in
+                if progress.received < top { backwards.with { $0 = true } }
+                top = max(top, progress.received)
+            }
+        }
+        check("файл скачан целиком, ход не идёт назад", item.isIntact(target) && !backwards.with { $0 } && largest.with { $0 } == bytes)
+    } catch { check("загрузка: \(error)", false) }
+case "steam":
+    // Открывает Steam тем же кодом, что и приложение, ждёт окна входа и закрывает.
+    let steam = WindowsSteam(home: EngineHome())
+    check("до запуска Steam закрыт", !steam.status().isRunning)
+    steam.start()
+    let started = Date()
+    var seen = false
+    while Date().timeIntervalSince(started) < 40, !seen {
+        try await Task.sleep(for: .seconds(1))
+        seen = steam.status().isRunning && ["Connected", "Connecting", "Logged Off", "Logged On"].contains(steam.lastConnectionState() ?? "")
+            && Date().timeIntervalSince(started) > 15
+    }
+    check("Steam запущен", seen)
+    print("      ", steam.status(), steam.lastConnectionState() ?? "нет состояния")
+    await steam.quit()
+    try await Task.sleep(for: .seconds(6))
+    check("Steam закрылся", !steam.status().isRunning)
+case "dx12":
+    // enginecheck dx12 <папка Basalt> <библиотеки> [connect|disconnect]: режим DirectX 12 тем же кодом, что в приложении
+    let list = Array(arguments)
+    guard list.count >= 3 else { exit(2) }
+    let home = EngineHome(root: URL(filePath: list[1])), twelve = DirectX12(home: home, support: URL(filePath: list[2])), start = Date()
+    print("образ:", DirectX12.findImage()?.path ?? "не открыт", "режим:", twelve.version ?? "не подключён")
+    if list.count == 5, list[3] == "install" {
+        // enginecheck dx12 <папка Basalt> <библиотеки> install <образ с сайта Apple>
+        do {
+            try await twelve.install(from: URL(filePath: list[4]))
+            check(String(format: "установлен из образа за %.1f с, версия \(twelve.version ?? "нет")", Date().timeIntervalSince(start)), twelve.version == DirectX12.version)
+        } catch { check("образ отклонён: \(error)", false) }
+        check("временные образы закрыты и убраны", !FileManager.default.fileExists(atPath: home.downloads.appending(path: "directx12.open").path))
+    } else if list.last == "connect" {
+        guard let image = DirectX12.findImage() else { exit(2) }
+        try twelve.connect(image)
+        check(String(format: "подключён за %.1f с, версия \(twelve.version ?? "нет")", Date().timeIntervalSince(start)), twelve.version == "3.0")
+        let before = try FileManager.default.attributesOfItem(atPath: home.engine.appending(path: "dx12").path)[.creationDate] as? Date
+        try twelve.refresh()
+        check("без причины не пересобирается", try FileManager.default.attributesOfItem(atPath: home.engine.appending(path: "dx12").path)[.creationDate] as? Date == before)
+    } else if list.last == "refresh" {
+        try twelve.refresh()
+        let name = "wine/lib/wine/x86_64-windows/kernel32.dll"
+        let numbers = try ["", "dx12/"].map { try FileManager.default.attributesOfItem(atPath: home.engine.appending(path: $0 + name).path)[.systemFileNumber] as? Int }
+        check(String(format: "обновлён за %.1f с, системные библиотеки общие", Date().timeIntervalSince(start)), numbers[0] != nil && numbers[0] == numbers[1])
+    } else if list.last == "disconnect" {
+        try twelve.disconnect()
+        check("отключён", twelve.version == nil)
+    }
+case "install":
+    let list = Array(arguments)
+    guard list.count == 3 else { exit(2) }
+    let home = EngineHome(root: URL(filePath: list[1]))
+    let start = Date()
+    do {
+        try await EngineInstaller(home: home, support: URL(filePath: list[2])).install { step, progress in
+            print(String(format: "%5.1f с", Date().timeIntervalSince(start)), step.rawValue, progress.map { "\(Int($0.part * 100))% \(Int(($0.speed ?? 0) / 1000)) КБ/с, осталось \(Int($0.secondsLeft ?? -1)) с" } ?? "")
+        }
+        check("движок установлен", home.isReady)
+    } catch { check("установка: \(error.localizedDescription)", false) }
+default:
+    print("enginecheck unit | status | install <папка> <библиотеки>")
+}
+exit(failures == 0 ? 0 : 1)
