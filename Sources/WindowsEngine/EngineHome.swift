@@ -26,6 +26,16 @@ public struct EngineHome: Sendable {
     /// Диск C: внутри движка.
     public var drive: URL { bottle.appending(path: "drive_c") }
     public var steam: URL { drive.appending(path: "Program Files (x86)/Steam") }
+
+    /// Ставит на место файл, который пришёл вместе с Basalt. Копируем только содержимое: у скачанной программы macOS метит
+    /// каждый файл как «из интернета», копия унаследовала бы метку, и Wine не смог бы загрузить такую библиотеку.
+    static func place(_ own: URL, at target: URL) throws {
+        let content = try Data(contentsOf: own)
+        try? FileManager.default.removeItem(at: target)
+        try content.write(to: target, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+    }
+
     public func gameFolder(_ name: String) -> URL { steam.appending(path: "steamapps/common/\(name)") }
 
     /// Движок установлен целиком: отметка появляется последней.

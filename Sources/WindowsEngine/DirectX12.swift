@@ -178,7 +178,7 @@ public struct DirectX12: Sendable {
                 try replace(modules.appending(path: "\(part)/\(name)"), with: apple.appending(path: "wine/\(part)/\(name)"))
             }
         }
-        for (target, name) in Self.own { try replace(modules.appending(path: target), with: support.appending(path: name)) }
+        for (target, name) in Self.own { try EngineHome.place(support.appending(path: name), at: modules.appending(path: target)) }
         let info = NSDictionary(contentsOf: apple.appending(path: "external/D3DMetal.framework/Resources/Info.plist"))
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         try "\(version)\n\(stamp())\n".write(to: fresh.appending(path: "ready.txt"), atomically: true, encoding: .utf8)

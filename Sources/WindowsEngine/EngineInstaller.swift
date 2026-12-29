@@ -149,7 +149,7 @@ public struct EngineInstaller: Sendable {
             for name in names { try replace(modules.appending(path: "\(folder)/\(name)"), with: dxmt.appending(path: "\(folder)/\(name)")) }
         }
         try Wow64Patch.apply(to: modules.appending(path: "x86_64-windows/wow64cpu.dll"))
-        try replace(fresh.appending(path: "libmetalbridge.dylib"), with: support.appending(path: "libmetalbridge.dylib"))
+        try EngineHome.place(support.appending(path: "libmetalbridge.dylib"), at: fresh.appending(path: "libmetalbridge.dylib"))
     }
 
     private func replace(_ target: URL, with source: URL) throws {

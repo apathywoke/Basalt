@@ -113,6 +113,12 @@ case "unit":
     check("журнал стирается целиком", try FileManager.default.contentsOfDirectory(atPath: pages.path).isEmpty)
     check("игра без полного пути узнаётся", WindowsSteam.isRelative("cof.exe -game cryoffear") && !WindowsSteam.isRelative("c:\\windows\\services.exe") && !WindowsSteam.isRelative("--type=gpu")
         && WindowsSteam.gameFolder(in: "/a/steamapps/common/Cry of Fear/bin") == "cry of fear" && WindowsSteam.gameFolder(in: "/a/Steam") == nil)
+    let marked = diary.appending(path: "marked.dylib"), placed = diary.appending(path: "placed.dylib"), label = Data("0083;00000000;Safari;".utf8)
+    try "библиотека".write(to: marked, atomically: true, encoding: .utf8)
+    _ = label.withUnsafeBytes { setxattr(marked.path, "com.apple.quarantine", $0.baseAddress, $0.count, 0, 0) }
+    try EngineHome.place(marked, at: placed)
+    check("метка «из интернета» не переходит в движок", getxattr(marked.path, "com.apple.quarantine", nil, 0, 0, 0) > 0 && getxattr(placed.path, "com.apple.quarantine", nil, 0, 0, 0) < 0
+        && (try? String(contentsOf: placed, encoding: .utf8)) == "библиотека")
     check("имя значения Unity", UnityGame.valueName("Screenmanager Resolution Width") == "Screenmanager Resolution Width_h182942802")
     let unity = UnityGame(company: "Walnut LLC", product: "CASE: Animatronics")
     let small = unity.registryFile(scale: 0.67, screen: (1710, 1112)), full = unity.registryFile(scale: 1, screen: (1710, 1112))
