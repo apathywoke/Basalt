@@ -9,6 +9,8 @@ app=build/Basalt.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Basalt "$app/Contents/MacOS/Basalt"
+# Отладочные записи хранят пути к папкам того, кто собирал.
+strip -S "$app/Contents/MacOS/Basalt"
 if [[ ! -f build/Basalt.icns || scripts/icon.swift -nt build/Basalt.icns ]]; then
   swiftc -Ounchecked -o .build/draw-icon scripts/icon.swift
   .build/draw-icon build/Basalt.iconset plain
