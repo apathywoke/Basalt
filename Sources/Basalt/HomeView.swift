@@ -7,9 +7,15 @@ struct HomeView: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
+        if store.account == nil {
+            if store.hasStarted { EmptyHome() } else { Color.clear }
+        } else { library }
+    }
+
+    private var library: some View {
         let settings = preferences.values
         let banner = store.banner(settings)
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 38) {
                 if let banner {
                     FeaturedBanner(game: banner).tinted(by: banner)
@@ -254,6 +260,14 @@ struct LibraryView: View {
                 Text(tr("В папке пока пусто")).font(.system(size: 18, weight: .semibold))
                 Text(tr("Перетащи обложку на папку в меню слева или выбери игры списком.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
                 Button(tr("Выбрать игры")) { navigator.folder = FolderDraft(folder: folder, isNew: false) }.buttonStyle(PrimaryButton())
+            }
+            .frame(maxWidth: 380)
+        } else if store.account == nil {
+            VStack(spacing: 14) {
+                Image(systemName: "storefront").font(.system(size: 40)).foregroundStyle(.white.opacity(0.5))
+                Text(tr("Здесь пока пусто")).font(.system(size: 18, weight: .semibold))
+                Text(tr("Подключи первый магазин, и твои игры появятся здесь.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
+                Button(tr("Подключить магазин")) { navigator.show(.stores) }.buttonStyle(PrimaryButton())
             }
             .frame(maxWidth: 380)
         } else if store.isLoading {

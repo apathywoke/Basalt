@@ -10,6 +10,7 @@ enum Launcher {
         if let folder = Snapshots.checksLanguages { return Snapshots.runLanguages(into: folder) }
         if let folder = Snapshots.checksMenu { return Snapshots.runMenu(into: folder) }
         if Snapshots.checksMemory { return Snapshots.runMemory() }
+        if let folder = Snapshots.checksStores { return Snapshots.runStores(into: folder) }
         if let folder = Snapshots.directX12Folder { return Snapshots.runDirectX12(into: folder) }
         if let folder = Snapshots.growFolder { return Snapshots.runGrow(into: folder) }
         if let folder = Snapshots.requestedFolder { return Snapshots.run(into: folder) }
@@ -43,10 +44,10 @@ struct BasaltApp: App {
         .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button(tr("Настройки…")) { navigator.show(.settings) }.keyboardShortcut(",").disabled(store.account == nil)
+                Button(tr("Настройки…")) { navigator.show(.settings) }.keyboardShortcut(",")
             }
             CommandGroup(after: .toolbar) {
-                let isLocked = store.account == nil || navigator.hasDialog || engine.launch != nil
+                let isLocked = navigator.hasDialog || engine.launch != nil
                 Button(tr("Быстрый поиск")) { navigator.isSearching = true }.keyboardShortcut("k").disabled(isLocked)
                 Button(tr("Назад")) { navigator.turn(.back) }.keyboardShortcut("[").disabled(isLocked || !navigator.canGoBack)
                 Button(tr("Вперёд")) { navigator.turn(.forward) }.keyboardShortcut("]").disabled(isLocked || !navigator.canGoForward)
@@ -81,9 +82,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        Group {
-            if store.account == nil { WelcomeView() } else { MainView() }
-        }
+        MainView()
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
                 UpdateBanner()
@@ -107,7 +106,7 @@ struct RootView: View {
                 if let id = store.game(inFolder: folder) { engine.history.add(id, seconds: seconds) }
             })
             let gestures = Gestures(navigator, preferences)
-            gestures.isBlocked = { [store, navigator, engine] in store.account == nil || navigator.hasDialog || engine.launch != nil }
+            gestures.isBlocked = { [navigator, engine] in navigator.hasDialog || engine.launch != nil }
             gestures.start()
             self.gestures = gestures
             Updates.shared.isBusy = { [engine] in
@@ -132,10 +131,16 @@ struct RootView: View {
         }
         // Вышли из Steam: чужая библиотека на экране не остаётся.
         .onChange(of: engine.connection) { old, new in
+            if new == .leaving { navigator.isSettingUp = false }
             if old == .leaving, new == .signedOut {
-                navigator.restart(at: preferences.startScreen.screen)
+                navigator.restart(at: .stores)
                 store.disconnect()
             }
+        }
+        // Установка кончилась: дальше нужен человек, поэтому окно входа открываем сами.
+        .onChange(of: engine.phase) { _, phase in
+            if case .installing = phase { navigator.isSettingUp = true }
+            if phase == .ready, navigator.isSettingUp, !engine.steam.isRunning, !engine.steam.hasSavedLogin { engine.showSteam(preferences.values) }
         }
         .onChange(of: preferences.checksUpdates) { _, isOn in Updates.shared.setChecks(isOn) }
         .onChange(of: preferences.keepsJournal) { _, isOn in

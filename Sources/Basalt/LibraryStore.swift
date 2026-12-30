@@ -137,6 +137,8 @@ final class LibraryStore {
     private var connected: Date?
     private var grown = Date.distantPast
     private(set) var isCollecting = false
+    /// Уже посмотрели, есть ли сохранённый аккаунт. До этого пустую главную показывать рано.
+    private(set) var hasStarted = false
     /// Стоит ли на этом Mac обычный Steam. Только он умеет запускать версии для Mac.
     private(set) var hasMacSteam: Bool
     private let findMacSteam: () -> Bool
@@ -150,6 +152,7 @@ final class LibraryStore {
     }
 
     func start() async {
+        defer { hasStarted = true }
         findAccounts()
         let engine = (try? engineSteam.accounts()) ?? []
         hideNames(engine + candidates)

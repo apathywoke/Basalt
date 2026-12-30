@@ -10,7 +10,7 @@ enum SettingsTab: String, CaseIterable {
         case .look: tr("Оформление")
         case .home: tr("Главная и меню")
         case .games: tr("Игры")
-        case .account: tr("Аккаунт и язык")
+        case .account: tr("Язык и журнал")
         }
     }
 }
@@ -262,6 +262,7 @@ private struct HomeSettings: View {
 // MARK: - Игры
 
 private struct GamesSettings: View {
+    @Environment(Navigator.self) private var navigator
     @Environment(EngineStore.self) private var engine
     @Environment(LibraryStore.self) private var store
     @Environment(Preferences.self) private var preferences
@@ -278,12 +279,14 @@ private struct GamesSettings: View {
             .font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
         }
         Panel(title: tr("Игры для Windows")) {
-            engineLines
-            if engine.phase == .ready { DirectX12Row() }
+            if engine.phase == .ready { DirectX12Row() } else {
+                Line(tr("DirectX 12"), tr("Нужен многим новым играм. Сначала подключи Steam, потом его можно будет добавить здесь.")) {
+                    Button(tr("Открыть «Магазины»")) { navigator.show(.stores) }.buttonStyle(QuietButton())
+                }
+            }
         }
         .task(id: [engine.phase == .ready, isPageShown]) {
             guard isPageShown else { return }
-            await engine.measure()
             while !Task.isCancelled {
                 await engine.refresh(games: store.games, settings: preferences.values)
                 try? await Task.sleep(for: .seconds(3))
@@ -319,35 +322,6 @@ private struct GamesSettings: View {
         }
     }
 
-    @ViewBuilder private var engineLines: some View {
-        switch engine.phase {
-        case .missing:
-            Line(tr("Движок и Steam не установлены"), tr("Ставятся одной кнопкой: загрузка \(EngineInstaller.downloadSize.shortSizeText), на диске около 2 ГБ")) {
-                Button { engine.installEngine() } label: { Label(tr("Скачать и установить"), systemImage: "arrow.down.to.line") }.buttonStyle(PrimaryButton())
-            }
-            if !EngineInstaller.hasRosetta { Text(GameStatus.rosettaNote).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)) }
-        case .installing(let step, let progress):
-            EngineProgress(step: step, progress: progress)
-        case .failed(let text):
-            Line(tr("Движок не установился"), text) { Button(tr("Повторить")) { engine.installEngine() }.buttonStyle(QuietButton()) }
-        case .ready:
-            Line(tr("Движок установлен"), engine.size.map { tr("Занимает \($0.sizeText) вместе с играми") }) {
-                Button(tr("Показать в Finder")) { engine.showFolder() }.buttonStyle(QuietButton())
-            }
-            Line(tr("Steam для Windows"), steamText) {
-                StatusDot(connection: engine.connection)
-                if engine.steam.isRunning { Button(tr("Закрыть")) { engine.quitSteam() }.buttonStyle(QuietButton()) }
-                Button(tr("Открыть")) { engine.showSteam(preferences.values) }.buttonStyle(QuietButton())
-            }
-        }
-    }
-
-    private var steamText: String {
-        if engine.steam.runningFolder != nil { return tr("Идёт игра") }
-        if !engine.steam.isRunning { return tr("Закрыт. Basalt откроет его сам, когда запустишь игру") }
-        return engine.steam.isSignedIn ? tr("Запущен, вход выполнен") : tr("Запущен, нужно войти")
-    }
-
     @ViewBuilder private var hiddenGames: some View {
         // Установленные сверху: они занимают место, хотя в библиотеке их не видно.
         let all = store.games.filter { preferences.hiddenGames.contains($0.id) }
@@ -378,49 +352,12 @@ private struct GamesSettings: View {
     }
 }
 
-// MARK: - Аккаунт и язык
+// MARK: - Язык и журнал
 
 private struct AccountSettings: View {
-    @Environment(LibraryStore.self) private var store
-    @Environment(EngineStore.self) private var engine
-    @Environment(Navigator.self) private var navigator
     @Environment(Preferences.self) private var preferences
 
     var body: some View {
-        Panel(title: "Steam") {
-            let connection = engine.connection
-            HStack(spacing: 16) {
-                Avatar(url: store.account?.avatar, size: 48)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(store.account?.displayName ?? "").font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                    HStack(spacing: 8) {
-                        StatusDot(connection: connection, size: 9)
-                        Text(connection.title).font(.system(size: 13, weight: .medium))
-                    }
-                }
-                Spacer()
-                switch connection {
-                case .signedOut:
-                    Button(tr("Войти")) { engine.showSteam(preferences.values) }.buttonStyle(PrimaryButton())
-                case .library: EmptyView()
-                default:
-                    if connection == .offline { Button(tr("Открыть Steam")) { engine.showSteam(preferences.values) }.buttonStyle(QuietButton()) }
-                    Button(tr("Выйти")) { navigator.isSigningOut = true }.buttonStyle(QuietButton())
-                        .disabled(!engine.canSignOut)
-                        .help(engine.isPlaying ? tr("Сначала закрой игру") : "")
-                }
-            }
-            Text(engine.signOutFailed ? tr("Выйти не получилось: Steam не закрылся. Закрой его сам и попробуй ещё раз.") : connection.detail)
-                .font(.system(size: 13)).foregroundStyle(engine.signOutFailed ? AnyShapeStyle(.yellow) : AnyShapeStyle(.white.opacity(0.7)))
-                .fixedSize(horizontal: false, vertical: true)
-            // Пока в Steam движка не вошли, библиотека взята из обычного Steam, и сменить её можно только здесь.
-            if connection == .library || connection == .signedOut, store.candidates.contains(where: { $0.id == store.account?.id }) {
-                Divider()
-                Line(tr("Библиотека из Steam для Mac"), tr("После входа Basalt покажет игры того аккаунта, в который войдёшь")) {
-                    Button(tr("На первый экран")) { store.disconnect() }.buttonStyle(QuietButton())
-                }
-            }
-        }
         Panel(title: tr("Язык")) {
             Flow(spacing: 8) {
                 ForEach(AppLanguage.allCases, id: \.self) { language in

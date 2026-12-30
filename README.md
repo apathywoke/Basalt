@@ -21,7 +21,7 @@ Play your Windows Steam games on an Apple silicon Mac. Free, no ads, no telemetr
 ## Start
 
 1. Download Basalt from [Releases](https://github.com/apathywoke/Basalt/releases), unzip it, move it to Applications and open it. The first time macOS will block it, see [below](#first-launch).
-2. Click **Start** and wait for the setup.
+2. Click **Connect a store**, then **Install Steam** and wait for the setup.
 3. Sign in to Steam in its own window. Basalt never sees your password.
 4. Pick a game and play.
 

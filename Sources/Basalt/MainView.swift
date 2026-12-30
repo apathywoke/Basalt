@@ -6,6 +6,7 @@ enum Screen: Hashable {
     case home
     case library(LibraryFilter)
     case folder(UUID)
+    case stores
     case settings
 }
 
@@ -27,6 +28,8 @@ final class Navigator {
     var folder: FolderDraft?
     /// Открыт быстрый поиск.
     var isSearching = false
+    /// Магазин подключают прямо сейчас: после установки сразу откроется вход, а в конце покажем итог.
+    var isSettingUp = false
     /// Игра, которую только что скрыли: пока видна плашка, это можно отменить.
     var hidden: Game?
     /// У каждой плашки свой отсчёт, даже если снова скрыли ту же игру.
@@ -254,6 +257,7 @@ struct MainView: View {
                         case .home: HomeView()
                         case .library(let filter): LibraryView(filter: filter)
                         case .folder(let id): LibraryView(filter: .all, folderID: id)
+                        case .stores: StoresView()
                         case .settings: SettingsView()
                         }
                     }
@@ -390,6 +394,7 @@ struct Sidebar: View {
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
+            StoresRow()
             SidebarRow(screen: .settings, title: tr("Настройки"), symbol: "gearshape")
             AccountRow(isCompact: isCompact)
         }

@@ -23,7 +23,7 @@ extension EngineStore.Connection {
 
     var detail: String {
         switch self {
-        case .library: tr("Библиотека видна. Вход для игр Windows понадобится после установки движка.")
+        case .library: tr("Библиотека видна, игры для Mac уже можно запускать.")
         case .signedIn: tr("Всё в порядке, можно играть.")
         case .saved: tr("Вход сохранён. Steam сейчас закрыт и откроется сам вместе с игрой.")
         case .connecting: tr("Обычно это занимает до минуты.")
@@ -58,8 +58,7 @@ struct AccountRow: View {
         if let account = store.account {
             let connection = engine.connection
             Button {
-                navigator.show(.settings)
-                navigator.settingsTab = .account
+                navigator.show(.stores)
             } label: {
                 HStack(spacing: 10) {
                     Avatar(url: account.avatar, size: 32)

@@ -447,6 +447,69 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         await pause()
     }
 
+    static var checksStores: URL? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: "--stores"), index + 1 < arguments.count else { return nil }
+        return URL(filePath: arguments[index + 1])
+    }
+
+    /// «Магазины» от первого запуска до подключённого Steam.
+    static func runStores(into folder: URL) {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let nothing = Steam(root: .temporaryDirectory.appending(path: "basalt-nothing")), name = "basalt-stores-\(ProcessInfo.processInfo.processIdentifier)"
+            let nobody = LibraryStore(steam: nothing, engineSteam: nothing, defaults: UserDefaults(suiteName: name)!, findMacSteam: { false })
+            let real = LibraryStore(), ready = LibraryStore(), preferences = freshPreferences()
+            defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+            await nobody.start()
+            real.findAccounts()
+            ready.findAccounts()
+            guard let account = ready.candidates.first else { exit(1) }
+            await ready.connect(account)
+            engine.perform = { _ in }
+            let out = WindowsSteam.Status()
+            @MainActor func shot(_ name: String, _ store: LibraryStore, _ phase: EngineStore.Phase, _ status: WindowsSteam.Status, _ screen: Screen = .stores, guided: Bool = true, size: NSSize = NSSize(width: 1100, height: 760)) async {
+                engine.update(status: signedIn(), installs: [:], folders: [:])
+                engine.preview(phase)
+                engine.update(status: status, installs: [:], folders: [:])
+                let navigator = Navigator()
+                navigator.show(screen)
+                navigator.isSettingUp = guided
+                await shoot(name, folder, store, preferences, navigator, size: size)
+            }
+            let loading = EngineStore.Phase.installing(.download, DownloadProgress(received: 112_000_000, total: 265_819_790, speed: 6_700_000))
+            for language in [AppLanguage.russian, .german] {
+                preferences.language = language
+                let tail = "-" + language.rawValue
+                await shot("home" + tail, nobody, .missing, out, .home)
+                await shot("missing" + tail, nobody, .missing, out)
+                await shot("download" + tail, nobody, loading, out)
+                await shot("signin" + tail, nobody, .ready, out)
+                await shot("done" + tail, ready, .ready, signedIn())
+                await shot("connected" + tail, ready, .ready, signedIn(), guided: false)
+                await shot("narrow" + tail, nobody, loading, out, size: NSSize(width: 960, height: 620))
+            }
+            preferences.language = .russian
+            await shot("windows", nobody, .installing(.windows, nil), out)
+            await shot("failed", nobody, .failed(tr("Что-то пошло не так. Попробуй ещё раз, а если не поможет, собери отчёт в настройках.")), out)
+            await shot("collecting", nobody, .ready, signedIn())
+            await shot("library-only", ready, .missing, out, guided: false)
+            await shot("out", ready, .ready, out, guided: false)
+            await shot("empty-library", nobody, .missing, out, .library(.all))
+            engine.preview(EngineStore.Phase.missing)
+            let page = Navigator()
+            page.show(.settings)
+            page.settingsTab = .account
+            await shoot("settings-language", folder, ready, preferences, page)
+            page.settingsTab = .games
+            await shoot("settings-games", folder, ready, preferences, page)
+            exit(0)
+        }
+        app.run()
+    }
+
     static var checksMemory: Bool { CommandLine.arguments.contains("--memory") }
 
     private static let keeper = ArtKeeper()
@@ -722,7 +785,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
             engine.perform = nil
             let rows: [(String, CGFloat, Screen)] = [
-                ("Все игры", 174, .library(.all)), ("Скачанные", 216, .library(.downloaded)), ("Избранное", 258, .library(.favorites)), ("История", 300, .library(.played)),
+                ("Все игры", 174, .library(.all)), ("Скачанные", 216, .library(.downloaded)), ("Избранное", 258, .library(.favorites)), ("История", 300, .library(.played)), ("Магазины", 689, .stores),
                 ("Настройки", 731, .settings), ("Главная", 132, .home),
             ]
             for (title, y, screen) in rows {
@@ -858,7 +921,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.preview(EngineStore.Phase.ready)
             engine.update(status: signedIn(), installs: [:], folders: [:])
             try? await Task.sleep(for: .milliseconds(400))
-            await click(window, x: 543, y: 398)
+            await click(window, x: 543, y: 207)
             check("выбор языка нажатием: \(preferences.language)", preferences.language == .english && Translator.shared.language == .english && tr("Настройки") == "Settings")
             await checkGestures(store, window, navigator, check)
             // Спрятанные страницы живут, но процессор тратить не должны.
@@ -870,9 +933,24 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             try? await Task.sleep(for: .seconds(4))
             let load = (processorTime() - before) / 4 * 100
             check("спрятанные настройки не нагружают Mac: \(Int(load.rounded()))%", navigator.liveScreens.contains(.settings) && load < 6)
+            // То же с летающими шариками: на виду им хватает малого, а спрятанные стоят.
+            engine.preview(EngineStore.Phase.installing(.windows, nil))
+            navigator.restart(at: .stores)
+            try? await Task.sleep(for: .seconds(1))
+            let shown = processorTime()
+            try? await Task.sleep(for: .seconds(2))
+            let busy = (processorTime() - shown) / 2 * 100
+            navigator.show(.home)
+            try? await Task.sleep(for: .seconds(1))
+            let quiet = processorTime()
+            try? await Task.sleep(for: .seconds(2))
+            let rest = (processorTime() - quiet) / 2 * 100
+            check("шарики не нагружают Mac: на виду \(Int(busy.rounded()))%, спрятанные \(Int(rest.rounded()))%", busy < 25 && rest < 6)
+            engine.preview(EngineStore.Phase.ready)
             navigator.restart(at: .home)
             // Первый экран: одна кнопка на каждом шаге.
             let nobody = LibraryStore(steam: nothing, engineSteam: nothing, defaults: suite("nobody"), findMacSteam: { false }), guide = Navigator()
+            await nobody.start()
             var steps: [EngineStore.Action] = []
             preferences.language = .russian
             engine.perform = { steps.append($0) }
@@ -882,14 +960,25 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
             let welcome = makeWindow(nobody, preferences, guide)
             try? await Task.sleep(for: .seconds(1))
-            await click(welcome, x: 483, y: 497)
-            check("«Начать» ставит движок и Steam", steps == [.installEngine])
+            check("сам Basalt ничего не качает", steps.isEmpty && SteamSetup.current(nobody, engine, isGuided: true) == nil)
+            await click(welcome, x: 760, y: 587)
+            check("«Подключить магазин» ведёт в магазины", guide.screen == .stores)
+            try? await Task.sleep(for: .milliseconds(500))
+            await click(welcome, x: 396, y: 248)
+            check("«Установить Steam» ставит Steam", steps == [.installEngine] && guide.isSettingUp)
+            engine.preview(EngineStore.Phase.installing(.windows, nil))
+            check("ход установки виден по шагам", SteamSetup.current(nobody, engine, isGuided: true)?.step == .windows && SteamSetup.current(nobody, engine, isGuided: false)?.level == 3.45)
+            engine.preview(EngineStore.Phase.failed("нет места"))
+            check("ошибка установки видна", SteamSetup.current(nobody, engine, isGuided: false)?.problem == "нет места")
             steps = []
             engine.preview(EngineStore.Phase.ready)
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
             try? await Task.sleep(for: .seconds(1))
-            await click(welcome, x: 513, y: 525)
-            check("второй шаг открывает вход в Steam", steps == [.showSteam])
+            await click(welcome, x: 643, y: 275)
+            check("после установки кнопка открывает вход", steps == [.showSteam])
+            engine.update(status: signedIn(), installs: [:], folders: [:])
+            check("после входа ждём библиотеку, потом итог", SteamSetup.current(nobody, engine, isGuided: true)?.step == .library
+                && SteamSetup.current(store, engine, isGuided: true).map { $0.step == nil } == true && SteamSetup.current(store, engine, isGuided: false) == nil)
             welcome.close()
             engine.update(status: signedIn(), installs: [:], folders: [:])
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:], now: Date() + 300)
@@ -902,9 +991,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             navigator.show(.home)
             try? await Task.sleep(for: .milliseconds(500))
             await click(window, x: 120, y: 779)
-            check("нажатие на аккаунт открывает вход и выход", navigator.screen == .settings && navigator.settingsTab == .account)
+            check("нажатие на аккаунт открывает магазины", navigator.screen == .stores)
             try? await Task.sleep(for: .milliseconds(500))
-            await click(window, x: 971, y: 223)
+            await click(window, x: 1072, y: 215)
             check("«Выйти» сначала спрашивает", navigator.isSigningOut && asked.isEmpty)
             try? await Task.sleep(for: .milliseconds(400))
             await click(window, x: 697, y: 465)
@@ -915,7 +1004,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             check("«Выйти» выходит", asked == [.signOut] && !navigator.isSigningOut)
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
             try? await Task.sleep(for: .milliseconds(500))
-            await click(window, x: 962, y: 223)
+            await click(window, x: 1070, y: 215)
             check("«Войти» открывает Steam", asked.last == .showSteam && engine.connection == .connecting)
             preferences.isSidebarCompact = true
             try? await Task.sleep(for: .milliseconds(500))
@@ -932,7 +1021,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         let window = ClickWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
-        let host = ClickHost(rootView: Group { if store.account == nil { WelcomeView() } else { MainView() } }.foregroundStyle(.white)
+        let host = ClickHost(rootView: MainView().foregroundStyle(.white)
             .environment(store).environment(preferences).environment(navigator).environment(engine).environment(speed).environment(\.colorScheme, .dark).modifier(KeepsArt(keeper: keeper)))
         host.frame = frame
         window.contentView = host
@@ -1316,7 +1405,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
     private static func shoot(_ name: String, _ folder: URL, _ store: LibraryStore,
                               _ preferences: Preferences, _ navigator: Navigator,
                               size: NSSize = NSSize(width: 1280, height: 820)) async {
-        let content = Group { if store.account == nil { WelcomeView() } else { MainView() } }.overlay(alignment: .bottom) { VStack(spacing: 0) { UpdateBanner(); ProblemBanner() } }
+        let content = MainView().overlay(alignment: .bottom) { VStack(spacing: 0) { UpdateBanner(); ProblemBanner() } }
             .foregroundStyle(.white)
             .environment(store).environment(preferences).environment(navigator).environment(engine).environment(speed)
             .environment(\.colorScheme, .dark)

@@ -13,10 +13,6 @@ enum Translations {
     }()
 
     private static let source = #"""
-Basalt поставит движок для игр Windows и сам Steam: загрузка {1}, на диске около 2 ГБ.
-Basalt installs the engine for Windows games and Steam itself: {1} download, about 2 GB on disk.
-Basalt installiert die Engine für Windows-Spiele und Steam: Download {1}, etwa 2 GB auf der Festplatte.
-
 Basalt скопирует файлы Apple и проверит их подпись. Займёт около 70 МБ
 Basalt will copy Apple's files and check their signature. Takes about 70 MB
 Basalt kopiert die Dateien von Apple und prüft ihre Signatur. Braucht etwa 70 MB
@@ -68,10 +64,6 @@ Rosetta von Apple wurde nicht installiert. Prüfe dein Internet und versuch es n
 Steam готов
 Steam is ready
 Steam ist bereit
-
-Steam для Windows
-Steam for Windows
-Steam für Windows
 
 Steam загружает список твоих игр. В первый раз это занимает несколько минут.
 Steam is loading the list of your games. The first time this takes a few minutes.
@@ -141,10 +133,6 @@ Windows-Version auf der Basalt-Engine.
 {1}, {2} FPS on average
 {1}, im Schnitt {2} FPS
 
-{1}, готово
-{1}, done
-{1}, fertig
-
 {1}, память {2}, macOS {3}
 {1}, {2} memory, macOS {3}
 {1}, {2} Arbeitsspeicher, macOS {3}
@@ -152,10 +140,6 @@ Windows-Version auf der Basalt-Engine.
 «Баланс» и «Быстро» действуют не во всех играх. Подсказка для остальных и отдельный выбор есть на странице игры, кнопка «Настройки игры».
 “Balanced” and “Speed” don't work in every game. For the others there is a tip, and for each game its own choice, on the game's page under “Game settings”.
 „Ausgewogen“ und „Tempo“ wirken nicht in jedem Spiel. Einen Tipp für die anderen und eine eigene Wahl gibt es auf der Spielseite unter „Spieleinstellungen“.
-
-Аккаунт и язык
-Account and language
-Konto und Sprache
 
 Аметист
 Amethyst
@@ -201,17 +185,9 @@ Kein Bild
 No background
 Kein Hintergrund
 
-Библиотека видна. Вход для игр Windows понадобится после установки движка.
-Your library is visible. You will need to sign in for Windows games after installing the engine.
-Deine Bibliothek ist sichtbar. Für Windows-Spiele meldest du dich nach der Installation der Engine an.
-
-Библиотека из Steam для Mac
-Library from Steam for Mac
-Bibliothek aus Steam für Mac
-
-Библиотека появится здесь сама.
-Your library will appear here by itself.
-Deine Bibliothek erscheint hier von selbst.
+Библиотека видна, игры для Mac уже можно запускать.
+Your library is here, and Mac games are ready to play.
+Deine Bibliothek ist da, und Mac-Spiele kannst du schon starten.
 
 Большая картинка сверху
 Big picture at the top
@@ -417,17 +393,9 @@ Graphit
 Steam will open next and ask you to confirm. The game stays in your library, so you can download it again.
 Danach öffnet sich Steam und bittet um Bestätigung. Das Spiel bleibt in deiner Bibliothek und lässt sich erneut herunterladen.
 
-Движок и Steam не установлены
-The engine and Steam are not installed
-Engine und Steam sind nicht installiert
-
 Движок не установился
 The engine wasn’t installed
 Engine-Installation fehlgeschlagen
-
-Движок установлен
-Engine installed
-Engine installiert
 
 Для знатоков
 For experts
@@ -509,10 +477,6 @@ Steam-Fenster beim Spielen schließen
 Closing Steam and removing the saved sign-in.
 Steam wird geschlossen und die gespeicherte Anmeldung gelöscht.
 
-Закрыт. Basalt откроет его сам, когда запустишь игру
-Closed. Basalt opens it when you start a game
-Geschlossen. Basalt öffnet es, wenn du ein Spiel startest
-
 Закрыто
 Closed
 Geschlossen
@@ -536,10 +500,6 @@ Wird gestartet
 Запускаю Steam
 Starting Steam
 Steam wird gestartet
-
-Запущен, вход выполнен
-Running, signed in
-Läuft, angemeldet
 
 Запущен, нужно войти
 Running, sign-in needed
@@ -616,10 +576,6 @@ Windows-Spiele
 Игры и настройки на месте. Если это повторяется, собери отчёт и отправь его разработчику.
 Your games and settings are safe. If it happens again, create a report and send it to the developer.
 Spiele und Einstellungen sind noch da. Wenn es wieder passiert, erstell einen Bericht und schick ihn dem Entwickler.
-
-Игры из Steam на твоём Mac, даже те, что сделаны для Windows.
-Your Steam games on your Mac, even those made for Windows.
-Deine Steam-Spiele auf dem Mac, auch die für Windows.
 
 Игры могут работать хуже. Закрой Basalt и открой ещё раз.
 Games may run worse. Close Basalt and open it again.
@@ -761,10 +717,6 @@ Minze
 On disk
 Belegt
 
-На первый экран
-To the first screen
-Zum Startbildschirm
-
 На этом Mac уже есть Steam. Можно сразу посмотреть библиотеку, а остальное сделать потом.
 This Mac already has Steam. You can look at the library right away and do the rest later.
 Auf diesem Mac gibt es schon Steam. Du kannst die Bibliothek sofort ansehen und den Rest später machen.
@@ -800,10 +752,6 @@ Spieleinstellungen
 Настройки…
 Settings…
 Einstellungen …
-
-Начать
-Start
-Loslegen
 
 Не больше 30 кадров: Mac меньше греется и дольше держит заряд
 No more than 30 frames: the Mac stays cooler and the battery lasts longer
@@ -1053,10 +1001,6 @@ Geöffnet
 Open
 Öffnen
 
-Открыть Steam
-Open Steam
-Steam öffnen
-
 Открыть «Программы»
 Open Applications
 „Programme“ öffnen
@@ -1116,10 +1060,6 @@ Eng
 Повторить
 Try again
 Erneut versuchen
-
-Подготовить Mac
-Prepare your Mac
-Mac vorbereiten
 
 подготовка Windows
 preparing Windows
@@ -1220,10 +1160,6 @@ Versuch es noch mal. Wenn das nicht hilft, ändere in den Spieleinstellungen die
 Порядок
 Order
 Reihenfolge
-
-После входа Basalt покажет игры того аккаунта, в который войдёшь
-After signing in, Basalt shows the games of that account
-Nach der Anmeldung zeigt Basalt die Spiele dieses Kontos
 
 Последний запуск
 Last played
@@ -1401,10 +1337,6 @@ Installiert
 Get Steam for Mac
 Steam für Mac laden
 
-Скачать и установить
-Download and install
-Laden und installieren
-
 Скачивается
 Downloading
 Wird geladen
@@ -1501,10 +1433,6 @@ Rosetta wird installiert
 Installing Steam
 Steam wird installiert
 
-Ставятся одной кнопкой: загрузка {1}, на диске около 2 ГБ
-One button installs both: {1} download, about 2 GB on disk
-Ein Knopf installiert beides: Download {1}, etwa 2 GB auf der Festplatte
-
 Стиль {1}
 {1} style
 Stil {1}
@@ -1568,10 +1496,6 @@ Du hast die neueste Version
 Убрать из избранного
 Remove from favorites
 Aus Favoriten entfernen
-
-Увидеть свои игры
-See your games
-Deine Spiele sehen
 
 Углы
 Corners
@@ -1716,10 +1640,6 @@ Schwarz
 Чёткое увеличение MetalFX
 Sharp MetalFX upscaling
 Scharfe MetalFX-Skalierung
-
-Шаг {1} из {2}. Можно пользоваться Basalt, установка идёт в фоне.
-Step {1} of {2}. You can keep using Basalt, this runs in the background.
-Schritt {1} von {2}. Du kannst Basalt weiter benutzen, das läuft im Hintergrund.
 
 Широкие
 Wide
@@ -1920,5 +1840,149 @@ Installiert
 Быстрый поиск по всем играм: ⌘K
 Quick search across all games: ⌘K
 Schnellsuche in allen Spielen: ⌘K
+
+Steam закрыт и откроется сам вместе с игрой
+Steam is closed and will open by itself with a game
+Steam ist geschlossen und öffnet sich zusammen mit einem Spiel
+
+Steam открыт
+Steam is open
+Steam ist geöffnet
+
+Steam подключается. Игры появятся здесь сами.
+Steam is being connected. Your games will show up here by themselves.
+Steam wird verbunden. Deine Spiele erscheinen hier von selbst.
+
+Steam подключён, игр в библиотеке: {1}.
+Steam is connected, games in your library: {1}.
+Steam ist verbunden, Spiele in deiner Bibliothek: {1}.
+
+Войти в аккаунт
+Sign in
+Anmelden
+
+Всё готово
+All set
+Alles bereit
+
+Готовлю загрузку
+Preparing the download
+Download wird vorbereitet
+
+Готовлю запуск игр
+Getting ready to run games
+Spielstart wird vorbereitet
+
+Загрузка {1}, на диске около 2 ГБ.
+{1} download, about 2 GB on disk.
+Download {1}, etwa 2 GB auf der Festplatte.
+
+Игры для Mac
+Mac games
+Spiele für Mac
+
+Игры для Windows и для Mac из твоего Steam. Обычный Steam для этого не нужен.
+Windows and Mac games from your Steam. You don't need the regular Steam for this.
+Windows- und Mac-Spiele aus deinem Steam. Das normale Steam brauchst du dafür nicht.
+
+Их запускает обычный Steam, он уже есть на этом Mac.
+The regular Steam runs them, and it is already on this Mac.
+Sie laufen über das normale Steam, das schon auf diesem Mac ist.
+
+Магазины
+Stores
+Stores
+
+Настроить под этот Mac
+Tune for this Mac
+An diesen Mac anpassen
+
+Не обязательно. Родные версии быстрее, но для них нужен обычный Steam для Mac.
+Optional. Native versions are faster, but they need the regular Steam for Mac.
+Nicht nötig. Native Versionen sind schneller, brauchen aber das normale Steam für Mac.
+
+Нужен многим новым играм. Сначала подключи Steam, потом его можно будет добавить здесь.
+Many new games need it. Connect Steam first, then you can add it here.
+Viele neue Spiele brauchen es. Verbinde zuerst Steam, dann kannst du es hier hinzufügen.
+
+Остался вход
+Now sign in
+Jetzt anmelden
+
+Открыть «Магазины»
+Open Stores
+Stores öffnen
+
+Подготовить запуск игр
+Get games ready to run
+Spielstart vorbereiten
+
+Подключи магазин, и его игры появятся в общей библиотеке.
+Connect a store and its games join your library.
+Verbinde einen Store, und seine Spiele kommen in deine Bibliothek.
+
+Подключи первый магазин, и твои игры появятся здесь.
+Connect your first store and your games will show up here.
+Verbinde deinen ersten Store, und deine Spiele erscheinen hier.
+
+Подключить магазин
+Connect a store
+Store verbinden
+
+Показать, как идёт
+Show progress
+Fortschritt zeigen
+
+Поставить Steam
+Install Steam
+Steam installieren
+
+Появится позже
+Coming later
+Kommt später
+
+Продолжить
+Continue
+Weiter
+
+Распаковать
+Unpack
+Entpacken
+
+Скачать
+Download
+Herunterladen
+
+Скачиваю Steam
+Downloading Steam
+Steam wird geladen
+
+Смотреть игры
+See my games
+Spiele ansehen
+
+Собрать библиотеку
+Collect your library
+Bibliothek sammeln
+
+Убрать библиотеку
+Remove library
+Bibliothek entfernen
+
+Установить Steam
+Install Steam
+Steam installieren
+
+Установка не закончилась
+Setup did not finish
+Installation nicht abgeschlossen
+
+Чтобы запускать их, поставь Steam от Basalt.
+To run them, install Steam through Basalt.
+Um sie zu starten, installiere Steam über Basalt.
+
+Язык и журнал
+Language and log
+Sprache und Protokoll
 """#
 }
