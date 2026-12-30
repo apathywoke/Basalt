@@ -2056,5 +2056,25 @@ Spiele und Spielstände entfernen?
 Удаляю Steam
 Removing Steam
 Steam wird entfernt
+
+Загрузка Steam на паузе
+Steam download is paused
+Steam-Download ist pausiert
+
+Загрузка на паузе
+Download paused
+Download pausiert
+
+Отменить загрузку
+Cancel download
+Download abbrechen
+
+Пауза
+Pause
+Pause
+
+Продолжим с этого места, даже если закрыть Basalt.
+It picks up from here, even if you quit Basalt.
+Es geht hier weiter, auch wenn du Basalt beendest.
 """#
 }

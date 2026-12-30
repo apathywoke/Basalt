@@ -10,6 +10,7 @@ enum Launcher {
         if let folder = Snapshots.checksLanguages { return Snapshots.runLanguages(into: folder) }
         if let folder = Snapshots.checksMenu { return Snapshots.runMenu(into: folder) }
         if Snapshots.checksMemory { return Snapshots.runMemory() }
+        if Snapshots.checksPause { return Snapshots.runPause() }
         if let folder = Snapshots.checksStores { return Snapshots.runStores(into: folder) }
         if let folder = Snapshots.directX12Folder { return Snapshots.runDirectX12(into: folder) }
         if let folder = Snapshots.growFolder { return Snapshots.runGrow(into: folder) }

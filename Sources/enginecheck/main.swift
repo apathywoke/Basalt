@@ -29,7 +29,16 @@ case "unit":
     check("обычное закрытие не перезапускает", !WindowsSteam.closedAfterUpdate(log, since: .distantPast))
     try? FileManager.default.removeItem(at: log)
     let home = EngineHome(), copy = URL.temporaryDirectory.appending(path: "basalt-wow64-\(UUID().uuidString).dll")
-    try FileManager.default.copyItem(at: home.engine.appending(path: "original/x86_64-windows/wow64cpu.dll"), to: copy)
+    // Нетронутый файл достаём из архива Wine один раз и держим рядом со сборкой.
+    let sample = URL(filePath: ".build/samples/wow64cpu.dll")
+    if !FileManager.default.fileExists(atPath: sample.path) {
+        try FileManager.default.createDirectory(at: sample.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let tar = Process()
+        tar.executableURL = URL(filePath: "/usr/bin/tar")
+        tar.arguments = ["-xf", home.downloads.appending(path: EngineInstaller.components[0].file).path, "-C", sample.deletingLastPathComponent().path, "--strip-components", "7", "Wine Staging.app/Contents/Resources/wine/lib/wine/x86_64-windows/wow64cpu.dll"]
+        _ = try await tar.finish(within: 60)
+    }
+    try FileManager.default.copyItem(at: sample, to: copy)
     try Wow64Patch.apply(to: copy)
     check("правка Rosetta совпадает с проверенной", try Data(contentsOf: copy).sha256 == Wow64Patch.patched)
     try Wow64Patch.apply(to: copy)
@@ -87,6 +96,19 @@ case "unit":
     try fill()
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
     let wasReady = own.isReady, weight = own.weigh()
+    let registry = own.bottle.appending(path: "user.reg"), kept = "WINE REGISTRY Version 2\n\n[Software\\\\Run] 1\n\"Другая\"=\"C:\\\\a.exe\"\n"
+    try (kept + "\"Steam\"=\"\\\"C:\\\\Program Files (x86)\\\\Steam\\\\steam.exe\\\" -silent\"\n\n[Software\\\\Valve] 2\n\"Steam\"=\"x\"\n").write(to: registry, atomically: true, encoding: .utf8)
+    own.dropAutostart()
+    check("Steam уходит из автозагрузки, остальное на месте", try String(contentsOf: registry, encoding: .utf8) == kept + "\n[Software\\\\Valve] 2\n\"Steam\"=\"x\"\n")
+    // Прерванная загрузка: считаем и готовые файлы, и начатые.
+    let halves = EngineInstaller(home: EngineHome(root: shelf.appending(path: "half")), support: shelf), wine = EngineInstaller.components[0]
+    check("без загрузки продолжать нечего", halves.unfinished == nil)
+    let piece = shelf.appending(path: "half/Downloads/\(wine.file).part")
+    try FileManager.default.createDirectory(at: piece.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(count: 5000).write(to: piece)
+    check("прерванная загрузка помнит место", halves.unfinished == DownloadProgress(received: 5000, total: EngineInstaller.downloadSize))
+    halves.forgetDownloads()
+    check("отменённая загрузка места не занимает", halves.unfinished == nil)
     var binned: [String] = []
     try own.remove(withGames: false) { binned.append($0.lastPathComponent) }
     check("удаление Steam оставляет игры и сохранения", wasReady && weight.program > 0 && weight.games > 0 && !own.isReady && own.keepsGames && binned.isEmpty && !exists("Engine") && !exists("Downloads")

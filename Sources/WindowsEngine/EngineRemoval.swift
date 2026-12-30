@@ -43,6 +43,15 @@ extension EngineHome {
         }
     }
 
+    /// Steam записывает себя в автозагрузку Windows. При повторной установке он открылся бы сам, раньше времени и без наших настроек окна.
+    /// Править можно, только пока службы Windows этой папки остановлены.
+    func dropAutostart() {
+        let file = bottle.appending(path: "user.reg")
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
+        let clean = text.replacingOccurrences(of: #"(?im)^"Steam"=.*steam\.exe.*\n"#, with: "", options: .regularExpression)
+        if clean != text { try? clean.write(to: file, atomically: true, encoding: .utf8) }
+    }
+
     private func size(of folder: URL) -> Int64 {
         let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey]
         var total: Int64 = 0

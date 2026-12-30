@@ -6,11 +6,13 @@ struct OrbScene: View {
     let level: Double
     let count: Int
     let color: Color
+    /// На паузе всё замирает на месте.
+    var isMoving = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isPageShown) private var isPageShown
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !isPageShown)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !isPageShown || !isMoving)) { context in
             Orbs(level: level, count: count, color: color, time: reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.9), value: level)

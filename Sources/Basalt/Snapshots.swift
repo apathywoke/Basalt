@@ -487,6 +487,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 await shot("home" + tail, nobody, .missing, out, .home)
                 await shot("missing" + tail, nobody, .missing, out)
                 await shot("download" + tail, nobody, loading, out)
+                await shot("paused" + tail, nobody, .paused(DownloadProgress(received: 93_000_000, total: 265_819_790)), out)
                 await shot("signin" + tail, nobody, .ready, out)
                 await shot("done" + tail, ready, .ready, signedIn())
                 await shot("connected" + tail, ready, .ready, signedIn(), guided: false)
@@ -527,6 +528,47 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             exit(0)
         }
         app.run()
+    }
+
+    static var checksPause: Bool { CommandLine.arguments.contains("--pause") }
+
+    /// Пауза на настоящей загрузке, но во временной папке. Качает несколько мегабайт.
+    static func runPause() {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        Task {
+            let home = EngineHome(root: .temporaryDirectory.appending(path: "basalt-pause-\(ProcessInfo.processInfo.processIdentifier)"))
+            var failures = 0
+            func check(_ name: String, _ passed: Bool) { print(passed ? "OK    " : "ОШИБКА", name); failures += passed ? 0 : 1 }
+            @MainActor func received(_ store: EngineStore) -> Int64? {
+                switch store.phase {
+                case .installing(.download, let progress): progress?.received
+                case .paused(let progress): progress.received
+                default: nil
+                }
+            }
+            @MainActor func wait(_ condition: () -> Bool) async { for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(100)) } }
+            @MainActor func isPaused(_ store: EngineStore) -> Bool { if case .paused = store.phase { true } else { false } }
+            let store = EngineStore(home: home)
+            store.installEngine()
+            await wait { (received(store) ?? 0) > 2_000_000 }
+            store.pauseInstallation()
+            await wait { isPaused(store) }
+            let stopped = received(store) ?? 0
+            try? await Task.sleep(for: .seconds(1))
+            check("пауза держит место: \(stopped / 1_000_000) МБ", isPaused(store) && stopped > 2_000_000 && received(store) == stopped)
+            // Basalt закрыли и открыли снова.
+            let again = EngineStore(home: home)
+            check("после перезапуска предлагаем продолжить", again.phase == .paused(DownloadProgress(received: stopped, total: EngineInstaller.downloadSize)))
+            again.installEngine()
+            await wait { (received(again) ?? 0) > stopped + 1_000_000 }
+            check("продолжили с того же места", (received(again) ?? 0) > stopped)
+            again.cancelInstallation()
+            await wait { again.phase == .missing }
+            check("отмена убирает скачанное", again.phase == .missing && EngineStore(home: home).phase == .missing)
+            try? FileManager.default.removeItem(at: home.root)
+            exit(failures == 0 ? 0 : 1)
+        }
+        NSApplication.shared.run()
     }
 
     static var checksMemory: Bool { CommandLine.arguments.contains("--memory") }
@@ -987,6 +1029,21 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             check("«Установить Steam» ставит Steam", steps == [.installEngine] && guide.isSettingUp)
             engine.preview(EngineStore.Phase.installing(.windows, nil))
             check("ход установки виден по шагам", SteamSetup.current(nobody, engine, isGuided: true)?.step == .windows && SteamSetup.current(nobody, engine, isGuided: false)?.level == 3.45)
+            // Пауза, продолжение и отмена загрузки.
+            let half = DownloadProgress(received: 93_000_000, total: 265_819_790, speed: 6_700_000)
+            steps = []
+            engine.preview(EngineStore.Phase.installing(.download, half))
+            try? await Task.sleep(for: .milliseconds(500))
+            await click(welcome, x: 599, y: 272)
+            engine.preview(EngineStore.Phase.paused(half))
+            try? await Task.sleep(for: .milliseconds(500))
+            check("«Пауза» останавливает загрузку, проценты остаются", steps == [.pauseInstallation] && SteamSetup.current(nobody, engine, isGuided: false)?.isPaused == true && SteamSetup.current(nobody, engine, isGuided: false)?.progress == half)
+            await click(welcome, x: 634, y: 276)
+            check("«Продолжить» качает дальше", steps == [.pauseInstallation, .installEngine])
+            await click(welcome, x: 816, y: 276)
+            check("«Отменить загрузку» отменяет", steps.last == .cancelInstallation && !guide.isSettingUp)
+            guide.isSettingUp = true
+            steps = []
             engine.preview(EngineStore.Phase.failed("нет места"))
             check("ошибка установки видна", SteamSetup.current(nobody, engine, isGuided: false)?.problem == "нет места")
             steps = []

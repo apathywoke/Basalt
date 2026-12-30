@@ -102,6 +102,22 @@ public struct EngineInstaller: Sendable {
         try home.markReady()
     }
 
+    /// Сколько уже скачано, если загрузку прервали. `nil`: начинать придётся с нуля.
+    public var unfinished: DownloadProgress? {
+        let received = Self.components.reduce(Int64(0)) { sum, component in
+            let file = home.downloads.appending(path: component.file)
+            if FileManager.default.fileExists(atPath: file.path) { return sum + component.bytes }
+            // Начатое без контрольной суммы продолжать нельзя, его скачаем заново.
+            guard component.sha256 != nil else { return sum }
+            let part = try? FileManager.default.attributesOfItem(atPath: file.appendingPathExtension("part").path)[.size] as? Int64
+            return sum + min(part ?? 0, component.bytes)
+        }
+        return received > 0 ? DownloadProgress(received: received, total: Self.downloadSize) : nil
+    }
+
+    /// Загрузку отменили: место занимать незачем.
+    public func forgetDownloads() { try? FileManager.default.removeItem(at: home.downloads) }
+
     /// Обновляет наши библиотеки в готовом движке, если приложение новее.
     public func refreshSupportFiles() throws {
         linkFonts()
@@ -161,6 +177,10 @@ public struct EngineInstaller: Sendable {
         let files = FileManager.default
         for folder in [home.bottle, home.logs, home.root.appending(path: "Cache/dxmt")] {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        if files.fileExists(atPath: home.drive.path) {
+            await home.stop()
+            home.dropAutostart()
         }
         try await home.run(["wineboot", files.fileExists(atPath: home.drive.path) ? "-u" : "-i"], seconds: 180)
         let windows = home.drive.appending(path: "windows")

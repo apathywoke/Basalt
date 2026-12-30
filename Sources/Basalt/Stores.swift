@@ -75,6 +75,7 @@ struct SteamSetup: Equatable {
     let step: SetupStep?
     var progress: DownloadProgress?
     var problem: String?
+    var isPaused = false
 
     /// `isGuided`: подключение начали только что и ещё не закрыли итог. Иначе показываем обычную карточку.
     @MainActor static func current(_ store: LibraryStore, _ engine: EngineStore, isGuided: Bool) -> SteamSetup? {
@@ -82,6 +83,7 @@ struct SteamSetup: Equatable {
         switch engine.phase {
         case .missing: return nil
         case .installing(let step, let progress): return SteamSetup(step: SetupStep(step), progress: progress)
+        case .paused(let progress): return SteamSetup(step: .download, progress: progress, isPaused: true)
         case .failed(let text): return SteamSetup(step: .download, problem: text)
         case .ready:
             guard isGuided || store.account == nil else { return nil }
@@ -188,7 +190,7 @@ private struct SetupJourney: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 30) {
-            OrbScene(level: setup.level, count: SetupStep.allCases.count, color: setup.problem == nil ? preferences.accentColor : Color(white: 0.6))
+            OrbScene(level: setup.level, count: SetupStep.allCases.count, color: setup.problem == nil ? preferences.accentColor : Color(white: 0.6), isMoving: !setup.isPaused)
                 .overlay { middle }
                 .frame(width: 236, height: 236)
             VStack(alignment: .leading, spacing: 16) {
@@ -220,6 +222,7 @@ private struct SetupJourney: View {
 
     private var title: String {
         if setup.problem != nil { return tr("Установка не закончилась") }
+        if setup.isPaused { return tr("Загрузка на паузе") }
         switch setup.step {
         case .download: return tr("Скачиваю Steam")
         case .unpack: return tr("Распаковываю")
@@ -234,6 +237,7 @@ private struct SetupJourney: View {
 
     private var detail: String {
         if let problem = setup.problem { return problem }
+        if setup.isPaused, let progress = setup.progress { return progress.sizeText + ". " + tr("Продолжим с этого места, даже если закрыть Basalt.") }
         switch setup.step {
         case .download: return setup.progress?.detailText ?? tr("Готовлю загрузку")
         case .unpack, .tune, .windows, .steam: return tr("Можно пользоваться Basalt, установка идёт в фоне.")
@@ -248,7 +252,15 @@ private struct SetupJourney: View {
             Button { navigator.isSettingUp = true; engine.installEngine() } label: { Label(tr("Повторить"), systemImage: "arrow.clockwise") }.buttonStyle(PrimaryButton())
         } else {
             switch setup.step {
-            case .download: Button(tr("Остановить")) { engine.stopInstallation() }.buttonStyle(QuietButton())
+            case .download:
+                HStack(spacing: 10) {
+                    if setup.isPaused {
+                        Button { navigator.isSettingUp = true; engine.installEngine() } label: { Label(tr("Продолжить"), systemImage: "play.fill") }.buttonStyle(PrimaryButton())
+                    } else {
+                        Button { engine.pauseInstallation() } label: { Label(tr("Пауза"), systemImage: "pause.fill") }.buttonStyle(QuietButton())
+                    }
+                    Button(tr("Отменить загрузку")) { navigator.isSettingUp = false; engine.cancelInstallation() }.buttonStyle(QuietButton())
+                }
             case .signIn where engine.connection != .connecting:
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 14) {
@@ -485,11 +497,11 @@ struct EmptyHome: View {
                     .frame(width: 250, height: 250)
                 VStack(spacing: 8) {
                     Text(tr("Добро пожаловать в Basalt")).font(.system(size: 30, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    Text(setup == nil ? tr("Подключи первый магазин, и твои игры появятся здесь.") : tr("Steam подключается. Игры появятся здесь сами."))
+                    Text(setup == nil ? tr("Подключи первый магазин, и твои игры появятся здесь.") : setup?.isPaused == true ? tr("Загрузка Steam на паузе") : tr("Steam подключается. Игры появятся здесь сами."))
                         .font(.system(size: 15)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center)
                 }
                 Button { navigator.show(.stores) } label: {
-                    Label(setup == nil ? tr("Подключить магазин") : setup?.step == .signIn ? tr("Продолжить") : tr("Показать, как идёт"), systemImage: "storefront")
+                    Label(setup == nil ? tr("Подключить магазин") : setup?.step == .signIn || setup?.isPaused == true ? tr("Продолжить") : tr("Показать, как идёт"), systemImage: "storefront")
                 }
                 .buttonStyle(PrimaryButton())
                 ExistingAccounts()
@@ -516,7 +528,9 @@ struct StoresRow: View {
             .overlay(alignment: preferences.isSidebarCompact ? .topTrailing : .trailing) {
                 if let setup, let step = setup.step {
                     Group {
-                        if setup.problem != nil { Image(systemName: "exclamationmark.circle.fill").font(.system(size: 14)).foregroundStyle(.yellow) } else {
+                        if setup.problem != nil { Image(systemName: "exclamationmark.circle.fill").font(.system(size: 14)).foregroundStyle(.yellow) } else if setup.isPaused {
+                            Image(systemName: "pause.circle.fill").font(.system(size: 14)).foregroundStyle(.white.opacity(0.6))
+                        } else {
                             ZStack {
                                 Circle().stroke(.white.opacity(0.18), lineWidth: 2.5)
                                 Circle().trim(from: 0, to: setup.level / Double(SetupStep.allCases.count)).stroke(preferences.accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))

@@ -98,6 +98,7 @@ extension EngineStore.Phase {
         switch self {
         case .missing: "не установлен" // журнал
         case .installing(let step, _): "установка, \(step.rawValue)" // журнал
+        case .paused(let part): "загрузка на паузе, \(Int(part.part * 100))%" // журнал
         case .ready: "готов" // журнал
         case .failed(let text): "ошибка, \(text)" // журнал
         }

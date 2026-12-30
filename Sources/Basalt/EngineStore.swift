@@ -7,11 +7,11 @@ import WindowsEngine
 @MainActor @Observable
 final class EngineStore {
     enum Phase: Equatable {
-        case missing, installing(EngineStep, DownloadProgress?), ready, failed(String)
+        case missing, installing(EngineStep, DownloadProgress?), paused(DownloadProgress), ready, failed(String)
     }
 
     enum Action: Equatable {
-        case installEngine, removeSteam(withGames: Bool), showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int)
+        case installEngine, pauseInstallation, cancelInstallation, removeSteam(withGames: Bool), showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int)
         case connectDirectX12, installDirectX12, disconnectDirectX12
     }
 
@@ -22,7 +22,7 @@ final class EngineStore {
 
     /// Что показать на странице игры для Windows.
     enum GameState: Equatable {
-        case blocked, engineMissing, engineInstalling(EngineStep, DownloadProgress?), engineFailed(String)
+        case blocked, engineMissing, engineInstalling(EngineStep, DownloadProgress?), enginePaused(DownloadProgress), engineFailed(String)
         case signIn, missing, downloading(Double?), ready, starting, running, closedEarly
     }
 
@@ -87,6 +87,8 @@ final class EngineStore {
     /// Просьба, которую выполним, когда Steam откроется и вход будет выполнен.
     private var waiting: (() -> Void)?
     private var installation: Task<Void, Never>?
+    /// Установку не ставят на паузу, а отменяют совсем.
+    private var forgetsDownloads = false
 
     /// Подменяется в проверках, чтобы не запускать настоящий движок.
     var perform: ((Action) -> Void)?
@@ -106,6 +108,8 @@ final class EngineStore {
         phase = home.isReady ? .ready : .missing
         keepsGames = home.keepsGames
         history = PlayHistory(file: home.root.appending(path: "played.json"))
+        // Basalt закрыли посреди загрузки: предложим продолжить.
+        if phase == .missing, let left = installer.unfinished, left.received < left.total { phase = .paused(left) }
         self.control.onClose = { [weak self] in Task { @MainActor in self?.steamClosed() } }
     }
 
@@ -278,6 +282,7 @@ final class EngineStore {
         switch phase {
         case .missing: return .engineMissing
         case .installing(let step, let part): return .engineInstalling(step, part)
+        case .paused(let part): return .enginePaused(part)
         case .failed(let text): return .engineFailed(text)
         case .ready: break
         }
@@ -311,15 +316,33 @@ final class EngineStore {
                 phase = .ready
                 await refresh()
             } catch {
+                let isStopped = error is CancellationError || Task.isCancelled
                 installation = nil
-                Journal.shared.fail("движок", Task.isCancelled ? "установку остановили" : "не установился", error)
-                // Остановил сам человек. Скачанное осталось, в следующий раз продолжим с того же места.
-                phase = error is CancellationError || Task.isCancelled ? .missing : .failed(Self.explain(error))
+                // Остановил сам человек, это не ошибка.
+                if !isStopped { Journal.shared.fail("движок", "не установился", error) }
+                if isStopped, forgetsDownloads { installer.forgetDownloads() }
+                phase = isStopped ? (forgetsDownloads ? nil : installer.unfinished).map { .paused($0) } ?? .missing : .failed(Self.explain(error))
+                forgetsDownloads = false
             }
         }
     }
 
-    func stopInstallation() { installation?.cancel() }
+    /// Скачанное остаётся на диске: продолжим с того же места, даже после перезапуска.
+    func pauseInstallation() {
+        if let perform { return perform(.pauseInstallation) }
+        installation?.cancel()
+    }
+
+    func cancelInstallation() {
+        if let perform { return perform(.cancelInstallation) }
+        if let installation {
+            forgetsDownloads = true
+            installation.cancel()
+        } else {
+            installer.forgetDownloads()
+            phase = .missing
+        }
+    }
 
     var canRemoveSteam: Bool { canSignOut && installation == nil && directX12 != .connecting && (phase == .ready || keepsGames) }
 

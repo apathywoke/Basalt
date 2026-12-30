@@ -24,6 +24,7 @@ struct PlayButton: View {
             case .engineMissing: button(tr("Установить движок"), "arrow.down.to.line") { engine.installEngine() }
             case .engineFailed: button(tr("Повторить"), "arrow.clockwise") { engine.installEngine() }
             case .engineInstalling(_, let progress): ProgressCapsule(part: progress?.part)
+            case .enginePaused: button(tr("Продолжить"), "play.fill") { engine.installEngine() }
             case .downloading(let part): ProgressCapsule(part: part)
             case .signIn: button(tr("Войти в Steam"), "person.crop.circle") { engine.showSteam(preferences.values) }
             case .missing: button(tr("Установить"), "arrow.down.to.line") { engine.install(game) }
@@ -100,6 +101,7 @@ struct GameStatus {
         case .engineFailed(let text): return GameStatus(title: tr("Движок не установился"), detail: text)
         case .engineInstalling(let step, let progress): return GameStatus(title: tr(ready: step.rawValue), detail: progress?.detailText ?? tr("Можно пользоваться Basalt, установка идёт в фоне."))
         case .signIn: return GameStatus(title: tr("Войди в Steam"), detail: tr("Откроется Steam для Windows. Пароль вводишь в его окне, Basalt его не видит."))
+        case .enginePaused(let progress): return GameStatus(title: tr("Загрузка Steam на паузе"), detail: progress.sizeText)
         case .missing: return GameStatus(title: tr("Не установлена"), detail: tr("Установка идёт через Steam для Windows."), isCalm: true)
         case .downloading: return GameStatus(title: tr("Скачивается"), detail: tr("Загрузкой управляет Steam для Windows."))
         case .starting: return GameStatus(title: tr("Открываю"), detail: tr("Если Steam о чём-то спросит, ответь в его окне."))
