@@ -1297,6 +1297,10 @@ Steam-Liste neu einlesen
 Hide games without a cover
 Spiele ohne Cover ausblenden
 
+Радужный перелив
+Rainbow shimmer
+Regenbogenschimmer
+
 Размер
 Size
 Größe
@@ -1684,6 +1688,10 @@ Hintergrundfarbe
 Цвета
 Colors
 Farben
+
+Цветная рамка и блики, когда наводишь на обложку
+A coloured frame and glints when you point at a cover
+Farbiger Rahmen und Glanz, wenn du auf ein Cover zeigst
 
 Число игр
 Game count

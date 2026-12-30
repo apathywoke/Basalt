@@ -6,6 +6,8 @@ struct HoloStyle: Equatable {
     var tilt: Double
     var glows: Bool
     var hasRim: Bool
+    /// Радужный перелив по обложке и бегущая цветная рамка. Без них рамка одного цвета.
+    var hasRainbow: Bool
     var accent: Color
     var cornerRadius: Double
 
@@ -15,6 +17,7 @@ struct HoloStyle: Equatable {
         tilt = isPaused ? 0 : settings.tilt
         glows = settings.glows && !isPaused
         hasRim = settings.hasRim
+        hasRainbow = settings.hasRainbow
         accent = (settings.customAccent ?? settings.accent.rgb).color
         cornerRadius = settings.cornerRadius
     }
@@ -38,7 +41,7 @@ struct HoloEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay { if strength > 0 { iridescence } }
+            .overlay { if strength > 0, style.hasRainbow { iridescence } }
             .overlay { if strength > 0 { glare } }
             .compositingGroup()
             .clipShape(shape)
@@ -89,7 +92,7 @@ struct HoloEffect: ViewModifier {
     }
 
     @ViewBuilder private var rim: some View {
-        if isActive, style.hasRim, strength > 0 {
+        if isActive, style.hasRim, style.hasRainbow, strength > 0 {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
                 shape.strokeBorder(ring(at: context.date), lineWidth: 2)
             }

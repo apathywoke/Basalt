@@ -280,6 +280,10 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         var settings = Settings()
         settings.cornerRadius = 15.87
         check("старые числа попадают в ближайший вариант", Corners.nearest(to: settings.cornerRadius) == .soft && Density.nearest(to: 10) == .tight && CardSize.nearest(to: 240) == .large)
+        settings.hasRainbow = false
+        settings.motion = .vivid
+        Preset.neon.apply(to: &settings)
+        check("перелив выключается отдельно, стили его не возвращают", !HoloStyle(settings: settings).hasRainbow && HoloStyle(settings: settings).strength > 0 && (try? JSONEncoder().encode(settings)).flatMap(Settings.decode)?.hasRainbow == false)
         settings.motion = .off
         check("анимация меняется целиком", settings.tilt == 0 && !settings.glows && settings.effects == .off)
         let before = settings
@@ -981,6 +985,18 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             let reveal = Image(nsImage: image).resizable().frame(width: 220, height: 330).modifier(DownloadReveal(state: .downloading(0.42))).environment(freshPreferences())
             if let picture = ImageRenderer(content: reveal).cgImage {
                 try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "download.png"))
+            }
+        }
+        // Одна и та же обложка: с переливом и без.
+        if let cover = covers.first, let image = NSImage(contentsOf: cover) {
+            let pair = HStack(spacing: 44) {
+                ForEach([true, false], id: \.self) { isOn in
+                    let style: HoloStyle = { var s = Settings(); s.hasRainbow = isOn; return HoloStyle(settings: s) }()
+                    Image(nsImage: image).resizable().frame(width: 220, height: 330).modifier(HoloEffect(pointer: CGPoint(x: 0.7, y: 0.35), style: style))
+                }
+            }.padding(60).background(Color(white: 0.06))
+            if let picture = ImageRenderer(content: pair).cgImage {
+                try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "rainbow.png"))
             }
         }
         let renderer = ImageRenderer(content: view)

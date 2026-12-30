@@ -307,6 +307,8 @@ struct Settings: Codable, Equatable {
     var tilt = 13.0
     var glows = true
     var hasRim = true
+    /// Радужный перелив на обложке под курсором. Готовые стили его не меняют: это дело вкуса.
+    var hasRainbow = true
     var cardShape: CardShape = .tall
     var cardWidth = 170.0
     var cornerRadius = 14.0

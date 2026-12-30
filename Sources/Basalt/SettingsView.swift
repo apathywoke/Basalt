@@ -124,6 +124,10 @@ private struct LookSettings: View {
             StepField(tr("Расстояние"), $preferences.values.spacing, of: Density.self)
             StepField(tr("Углы"), $preferences.values.cornerRadius, of: Corners.self)
             Choices(tr("Анимация под курсором"), EffectLevel.allCases, \.title, $preferences.values.motion)
+            // Без анимации перелива и так нет.
+            if preferences.motion != .off {
+                Switch(tr("Радужный перелив"), tr("Цветная рамка и блики, когда наводишь на обложку"), $preferences.values.hasRainbow)
+            }
             Field(tr("Что показывать")) {
                 Flow(spacing: 8) {
                     CheckChip(tr("Название"), $preferences.values.showsTitles)
