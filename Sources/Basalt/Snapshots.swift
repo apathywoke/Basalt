@@ -489,6 +489,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 await shot("download" + tail, nobody, loading, out)
                 await shot("paused" + tail, nobody, .paused(DownloadProgress(received: 93_000_000, total: 265_819_790)), out)
                 await shot("signin" + tail, nobody, .ready, out)
+                var waiting = WindowsSteam.Status()
+                waiting.isRunning = true
+                await shot("reopen" + tail, nobody, .ready, waiting)
                 await shot("done" + tail, ready, .ready, signedIn())
                 await shot("connected" + tail, ready, .ready, signedIn(), guided: false)
                 await shot("narrow" + tail, nobody, loading, out, size: NSSize(width: 960, height: 620))
@@ -528,6 +531,16 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             exit(0)
         }
         app.run()
+    }
+
+    /// Настройки прошлых проверок: каждая заводит свой файл, и они копились в папке настроек macOS.
+    static func sweep() {
+        let folder = URL.libraryDirectory.appending(path: "Preferences")
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] where file.lastPathComponent.hasPrefix("app.basalt.checks.") {
+            let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .now
+            // Соседняя проверка может ещё идти.
+            if changed.timeIntervalSinceNow < -600 { try? FileManager.default.removeItem(at: file) }
+        }
     }
 
     static var checksPause: Bool { CommandLine.arguments.contains("--pause") }

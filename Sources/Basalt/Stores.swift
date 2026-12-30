@@ -265,11 +265,16 @@ private struct SetupJourney: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 14) {
                         Button { engine.showSteam(preferences.values) } label: { Label(engine.steam.isRunning ? tr("Показать окно Steam") : tr("Войти в Steam"), systemImage: "person.crop.circle") }.buttonStyle(PrimaryButton())
-                        Link(tr("Нет аккаунта?"), destination: URL(string: "https://store.steampowered.com/join")!).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+                        if engine.steam.isRunning {
+                            Button(tr("Открыть заново")) { engine.restartSteam() }.buttonStyle(QuietButton()).help(tr("Если окна не видно или оно чёрное"))
+                        }
                     }
                     Text(tr("Отметь в окне Steam «Запомнить меня», чтобы не входить каждый раз.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
                     // Вошёл не туда или передумал: Steam уже стоит, и убрать его больше неоткуда.
-                    Button(tr("Удалить Steam")) { navigator.isRemovingStore = true }.buttonStyle(QuietButton(height: 28)).disabled(!engine.canRemoveSteam)
+                    HStack(spacing: 14) {
+                        Button(tr("Удалить Steam")) { navigator.isRemovingStore = true }.buttonStyle(QuietButton(height: 28)).disabled(!engine.canRemoveSteam)
+                        Link(tr("Нет аккаунта?"), destination: URL(string: "https://store.steampowered.com/join")!).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+                    }
                 }
             case nil:
                 Button { navigator.isSettingUp = false; navigator.show(.library(.all)) } label: { Label(tr("Смотреть игры"), systemImage: "square.grid.2x2") }.buttonStyle(PrimaryButton())

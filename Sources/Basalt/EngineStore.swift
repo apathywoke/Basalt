@@ -11,7 +11,7 @@ final class EngineStore {
     }
 
     enum Action: Equatable {
-        case installEngine, pauseInstallation, cancelInstallation, removeSteam(withGames: Bool), showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int)
+        case installEngine, restartSteam, pauseInstallation, cancelInstallation, removeSteam(withGames: Bool), showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int)
         case connectDirectX12, installDirectX12, disconnectDirectX12
     }
 
@@ -452,6 +452,26 @@ final class EngineStore {
         markStarted()
         if let perform { return perform(.showSteam) }
         control.showWindow(isRunning: steam.isRunning)
+    }
+
+    /// Окно Steam не видно или оно чёрное: закрываем его и открываем с нашими настройками.
+    func restartSteam() {
+        guard steam.runningFolder == nil, !isLeaving, !isRemovingSteam else { return }
+        if let perform { return perform(.restartSteam) }
+        // Кнопка входа на это время уступает место «Открываю Steam».
+        steamStarted = Date()
+        steam = WindowsSteam.Status()
+        updateConnection()
+        let control = control, home = home
+        Task {
+            Journal.shared.note("Steam", "открываем заново")
+            await control.quit()
+            for _ in 0..<8 where control.status().isRunning { try? await Task.sleep(for: .seconds(1)) }
+            // Не послушался: останавливаем вместе со службами Windows. Игра не идёт, терять нечего.
+            if control.status().isRunning { await home.stop() }
+            steamStarted = Date()
+            control.showWindow(isRunning: false)
+        }
     }
 
     func quitSteam() {

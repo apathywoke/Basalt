@@ -5,6 +5,7 @@ import WindowsEngine
 enum Launcher {
     @MainActor static func main() {
         #if DEBUG
+        Snapshots.sweep()
         if CommandLine.arguments.count > 1 { Journal.shared.move(to: .temporaryDirectory.appending(path: "basalt-check-logs")) }
         if Snapshots.checksClicks { return Snapshots.runClickChecks() }
         if let folder = Snapshots.checksLanguages { return Snapshots.runLanguages(into: folder) }
@@ -15,6 +16,11 @@ enum Launcher {
         if let folder = Snapshots.directX12Folder { return Snapshots.runDirectX12(into: folder) }
         if let folder = Snapshots.growFolder { return Snapshots.runGrow(into: folder) }
         if let folder = Snapshots.requestedFolder { return Snapshots.run(into: folder) }
+        // Проверка, которой эта сборка ещё не знает. Раньше вместо неё открывался обычный Basalt с настоящими данными.
+        if let name = CommandLine.arguments.dropFirst().first(where: { $0.hasPrefix("--") }) {
+            print("незнакомая проверка: \(name)") // не текст
+            exit(2)
+        }
         #endif
         let preferences = Preferences()
         preferences.saveMenuLanguage()

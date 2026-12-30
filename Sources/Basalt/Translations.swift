@@ -2076,5 +2076,13 @@ Pause
 Продолжим с этого места, даже если закрыть Basalt.
 It picks up from here, even if you quit Basalt.
 Es geht hier weiter, auch wenn du Basalt beendest.
+
+Если окна не видно или оно чёрное
+If the window is missing or black
+Falls das Fenster fehlt oder schwarz ist
+
+Открыть заново
+Reopen
+Neu öffnen
 """#
 }
