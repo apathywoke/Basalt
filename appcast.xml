@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+<channel>
+<title>Basalt</title>
+<item>
+<title>0.1.1</title>
+<pubDate>Wed, 30 Dec 2026 16:29:05 GMT</pubDate>
+<sparkle:version>101</sparkle:version>
+<sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<description sparkle:format="plain-text"><![CDATA[
+[en]
+- Basalt now updates itself: one button downloads and installs the new version
+- The version and update check are in Settings, under Account and language
+[ru]
+- Basalt теперь обновляется сам: одна кнопка скачивает и ставит новую версию
+- Версия и проверка обновлений есть в настройках, раздел «Аккаунт и язык»
+[de]
+- Basalt aktualisiert sich jetzt selbst: Ein Knopf lädt und installiert die neue Version
+- Version und Update-Prüfung stehen in den Einstellungen unter „Konto und Sprache“
+]]></description>
+<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.1/Basalt-0.1.1.zip" length="3728926" type="application/octet-stream" sparkle:edSignature="+YwdVmvr1XPwTqrNmhSCJV9fxZH1r34fpPJUtf8QQuSlYwnA/3EVQYFpSHZKF65qlF2+uctDiIN56Acdsm0gDg=="/>
+</item>
+</channel>
+</rss>
+<!-- sparkle-signatures:
+edSignature: SJedJqqMnqgQ7lFFLOn7UIZ+4etFhTV4EIKeI80Nhx7UJJ+5b8hOymsMISnu39E+LQ9Eo1VA3QbC3m6rgFzWBg==
+length: 1372
+-->
