@@ -152,6 +152,12 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("после выхода библиотеки на экране нет", alone.account == nil && alone.games.isEmpty)
     }
 
+    private static func processorTime() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6
+    }
+
     /// Свайпы, щипок, кнопки мыши и история. События собраны так, как их присылает трекпад.
     private static func checkGestures(_ store: LibraryStore, _ window: NSWindow, _ navigator: Navigator, _ check: (String, Bool) -> Void) async {
         func run(_ moves: [(Double, Double)], back: Bool = true, forward: Bool = true) -> Swipe.Answer {
@@ -661,6 +667,16 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             await click(window, x: 543, y: 398)
             check("выбор языка нажатием: \(preferences.language)", preferences.language == .english && Translator.shared.language == .english && tr("Настройки") == "Settings")
             await checkGestures(store, window, navigator, check)
+            // Спрятанные страницы живут, но процессор тратить не должны.
+            navigator.restart(at: .settings)
+            try? await Task.sleep(for: .seconds(1))
+            navigator.show(.home)
+            try? await Task.sleep(for: .seconds(2))
+            let before = processorTime()
+            try? await Task.sleep(for: .seconds(4))
+            let load = (processorTime() - before) / 4 * 100
+            check("спрятанные настройки не нагружают Mac: \(Int(load.rounded()))%", navigator.liveScreens.contains(.settings) && load < 6)
+            navigator.restart(at: .home)
             // Первый экран: одна кнопка на каждом шаге.
             let nobody = LibraryStore(steam: nothing, engineSteam: nothing, defaults: suite("nobody"), findMacSteam: { false }), guide = Navigator()
             var steps: [EngineStore.Action] = []

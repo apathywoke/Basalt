@@ -30,6 +30,7 @@ struct HoloEffect: ViewModifier {
     let pointer: CGPoint?
     let style: HoloStyle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isPageShown) private var isPageShown
 
     private var isActive: Bool { pointer != nil }
     private var x: Double { Double(pointer?.x ?? 0.5) }
@@ -93,7 +94,7 @@ struct HoloEffect: ViewModifier {
 
     @ViewBuilder private var rim: some View {
         if isActive, style.hasRim, style.hasRainbow, strength > 0 {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !isPageShown)) { context in
                 shape.strokeBorder(ring(at: context.date), lineWidth: 2)
             }
             .allowsHitTesting(false)

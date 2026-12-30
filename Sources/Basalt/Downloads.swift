@@ -73,6 +73,7 @@ struct ProgressTrack: View {
     let color: Color
     var height: CGFloat = 8
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isPageShown) private var isPageShown
 
     var body: some View {
         Capsule().fill(.white.opacity(0.14)).frame(height: height)
@@ -81,7 +82,7 @@ struct ProgressTrack: View {
                     if let part {
                         Capsule().fill(color).frame(width: max(proxy.size.width * part, height))
                     } else {
-                        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+                        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !isPageShown)) { context in
                             let place = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
                             Capsule().fill(color).frame(width: proxy.size.width * 0.3).offset(x: reduceMotion ? 0 : proxy.size.width * (place * 1.3 - 0.3))
                         }
