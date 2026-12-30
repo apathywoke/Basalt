@@ -6,7 +6,8 @@ import SwiftUI
 enum ArtworkLoader {
     nonisolated(unsafe) static let cache: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
-        cache.totalCostLimit = 160 * 1024 * 1024
+        // Пара экранов обложек. Остальное быстро читается с диска.
+        cache.totalCostLimit = 56 * 1024 * 1024
         return cache
     }()
 
@@ -84,6 +85,9 @@ struct Artwork<Placeholder: View>: View {
     var isBlurred = false
     @ViewBuilder var placeholder: Placeholder
     @State private var image: CGImage?
+    @Environment(\.holdsArt) private var holdsArt
+
+    private struct Key: Equatable { let url: URL?, isHeld: Bool }
 
     var body: some View {
         ZStack {
@@ -95,9 +99,11 @@ struct Artwork<Placeholder: View>: View {
         }
         // Картинка в режиме fill выходит за рамку. `clipped` прячет лишнее, но нажатия оно всё равно ловит.
         .allowsHitTesting(false)
-        .task(id: url) {
+        .task(id: Key(url: url, isHeld: holdsArt)) {
             image = nil
-            if let url { image = await ArtworkLoader.load(url, pixels: pixels, isBlurred: isBlurred) }
+            guard let url, holdsArt else { return }
+            let ready = await ArtworkLoader.load(url, pixels: pixels, isBlurred: isBlurred)
+            if !Task.isCancelled { image = ready }
         }
     }
 }

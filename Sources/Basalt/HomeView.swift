@@ -172,15 +172,12 @@ struct LibraryView: View {
                         .background(.black.opacity(0.4), in: .rect(cornerRadius: 12))
                         .padding(.horizontal, 32)
                 }
-                let width = preferences.cardShape == .wide ? max(preferences.cardWidth * 1.7, 240) : preferences.cardWidth
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width * 1.35), spacing: preferences.spacing)], alignment: .leading,
-                          spacing: preferences.spacing + 6) {
+                VStack(alignment: .leading, spacing: preferences.spacing + 6) {
                     if filter == .played {
                         ForEach(HistoryDay.split(games)) { day in
-                            Section { cards(day.games) } header: {
-                                Text(day.id).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).accessibilityAddTraits(.isHeader)
-                            }
+                            Text(day.id).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                                .padding(.top, 8).accessibilityAddTraits(.isHeader)
+                            cards(day.games)
                         }
                     } else { cards(games) }
                 }
@@ -192,8 +189,9 @@ struct LibraryView: View {
     }
 
     private func cards(_ games: [Game]) -> some View {
-        ForEach(games) { game in
-            if preferences.cardShape == .wide { WideCard(game: game) } else { CoverCard(game: game) }
+        let isWide = preferences.cardShape == .wide
+        return CardGrid(games: games, width: isWide ? max(preferences.cardWidth * 1.7, 240) : preferences.cardWidth, spacing: preferences.spacing, ratio: isWide ? 1 / 1.875 : 1.5) { game in
+            if isWide { WideCard(game: game) } else { CoverCard(game: game) }
         }
     }
 

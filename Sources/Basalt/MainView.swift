@@ -156,6 +156,9 @@ final class Navigator {
     }
 
     /// Соседние экраны держим живыми: они готовы показаться из-под страницы и помнят, где остановилась прокрутка.
+    /// Экраны, на которые можно попасть одним свайпом: им картинки нужны сразу, остальным только место прокрутки.
+    func isNear(_ own: Screen) -> Bool { own == screen || own == target(.back)?.screen || own == target(.forward)?.screen }
+
     var liveScreens: [Screen] {
         var result = [screen]
         for stop in Array(past.suffix(3).reversed()) + Array(future.suffix(2).reversed()) where !result.contains(stop.screen) { result.append(stop.screen) }
@@ -257,6 +260,7 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(alignment: .topLeading) { if case .above = role { PageBackdrop() } }
                     .modifier(PageMotion(role: role, width: navigator.page.frame.width))
+                    .transformEnvironment(\.holdsArt) { $0 = $0 && navigator.isNear(screen) }
                     // Экран под страницей игры сохраняет прокрутку, но не реагирует на мышь.
                     .allowsHitTesting(role == .still && navigator.game == nil)
                     .accessibilityHidden(role != .still || navigator.game != nil)

@@ -402,6 +402,10 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("историю и папки можно убрать из меню", navigator.screen == .library(.all))
         preferences.values = settings
 
+        let narrow = CardGrid<EmptyView>.columns(100, 160, 20), usual = CardGrid<EmptyView>.columns(976, 160, 20)
+        check("сетка: колонки по ширине окна", narrow.count == 1 && usual.count == 5 && abs(usual.width - 179.2) < 0.1 && CardGrid<EmptyView>.columns(600, 500, 20).count == 1)
+        navigator.show(.home); navigator.show(.library(.all)); navigator.show(.library(.played)); navigator.show(.settings)
+        check("картинки держат только соседние страницы", navigator.isNear(.settings) && navigator.isNear(.library(.played)) && !navigator.isNear(.home) && navigator.liveScreens.contains(.home))
         let sample = all.first { $0.name.lowercased().hasPrefix("dota") }
         if let sample {
             check("поиск находит по началу", QuickMatch.find("dot", in: all, installed: []).first?.id == sample.id)
@@ -441,6 +445,53 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("поиск выбирает игру", !navigator.isSearching && (starts || navigator.game?.id == first?.id))
         navigator.show(.home)
         await pause()
+    }
+
+    static var checksMemory: Bool { CommandLine.arguments.contains("--memory") }
+
+    private static let keeper = ArtKeeper()
+
+    /// Память при обычном просмотре: главная, вся библиотека до конца, остальные страницы и назад.
+    static func runMemory() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task {
+            let store = LibraryStore(), preferences = freshPreferences(), navigator = Navigator()
+            store.findAccounts()
+            guard let account = store.candidates.first else { exit(1) }
+            await store.connect(account)
+            engine.perform = { _ in }
+            engine.preview(.ready)
+            let window = makeWindow(store, preferences, navigator)
+            @MainActor func scrolls(_ view: NSView) -> [NSScrollView] { if let own = view as? NSScrollView { return [own] }; return view.subviews.flatMap(scrolls) }
+            @MainActor func note(_ name: String) async {
+                try? await Task.sleep(for: .seconds(1.2))
+                print(name, ArtKeeper.footprint, "МБ")
+                fflush(stdout)
+            }
+            await note("главная:")
+            navigator.show(.library(.all))
+            await note("все игры:")
+            for step in 1...24 {
+                for scroll in scrolls(window.contentView!) where (scroll.documentView?.frame.height ?? 0) > 3000 {
+                    let height = scroll.documentView!.frame.height - scroll.contentView.bounds.height
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: height * CGFloat(step) / 24))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    if step == 1 { print("  прокрутка на", Int(height)) }
+                }
+                try? await Task.sleep(for: .milliseconds(350))
+            }
+            await note("библиотека до конца:")
+            for screen in [Screen.library(.favorites), .library(.played), .settings, .home] { navigator.show(screen); await note("\(screen):") }
+            for _ in 0..<3 { navigator.goBack(); try? await Task.sleep(for: .milliseconds(500)) }
+            await note("три раза назад:")
+            keeper.update(isVisible: false, after: .zero)
+            await note("окна не видно:")
+            keeper.update(isVisible: true)
+            await note("окно снова видно:")
+            exit(0)
+        }
+        app.run()
     }
 
     static var checksMenu: URL? {
@@ -882,7 +933,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
         let host = ClickHost(rootView: Group { if store.account == nil { WelcomeView() } else { MainView() } }.foregroundStyle(.white)
-            .environment(store).environment(preferences).environment(navigator).environment(engine).environment(speed).environment(\.colorScheme, .dark))
+            .environment(store).environment(preferences).environment(navigator).environment(engine).environment(speed).environment(\.colorScheme, .dark).modifier(KeepsArt(keeper: keeper)))
         host.frame = frame
         window.contentView = host
         host.layoutSubtreeIfNeeded()

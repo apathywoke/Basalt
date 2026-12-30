@@ -9,6 +9,7 @@ enum Launcher {
         if Snapshots.checksClicks { return Snapshots.runClickChecks() }
         if let folder = Snapshots.checksLanguages { return Snapshots.runLanguages(into: folder) }
         if let folder = Snapshots.checksMenu { return Snapshots.runMenu(into: folder) }
+        if Snapshots.checksMemory { return Snapshots.runMemory() }
         if let folder = Snapshots.directX12Folder { return Snapshots.runDirectX12(into: folder) }
         if let folder = Snapshots.growFolder { return Snapshots.runGrow(into: folder) }
         if let folder = Snapshots.requestedFolder { return Snapshots.run(into: folder) }
@@ -68,6 +69,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var macGames = MacGames()
     @State private var gestures: Gestures?
+    @State private var keeper = ArtKeeper()
 
     /// Через сколько секунд проверять состояние. `nil`: не проверять.
     private var pace: Double? {
@@ -87,6 +89,11 @@ struct RootView: View {
                 UpdateBanner()
                 ProblemBanner()
             }
+        }
+        .modifier(KeepsArt(keeper: keeper))
+        .task {
+            keeper.isPlaying = { [engine] in engine.isPlaying || engine.isLaunching }
+            await keeper.watch()
         }
         .foregroundStyle(.white)
         .tint(preferences.accentColor)
