@@ -1892,5 +1892,33 @@ Ordner löschen
 ↩ играть или открыть · ⌘↩ страница игры
 ↩ play or open · ⌘↩ game page
 ↩ spielen oder öffnen · ⌘↩ Spielseite
+
+Игра скрыта
+Game hidden
+Spiel ausgeblendet
+
+Скрыто: {1}
+Hidden: {1}
+Ausgeblendet: {1}
+
+Вернуть можно и позже: Настройки, раздел «Игры»
+You can bring it back later in Settings, under Games
+Später zurückholen: Einstellungen, Bereich „Spiele“
+
+Отменить
+Undo
+Rückgängig
+
+Занимает {1}
+Takes up {1}
+Belegt {1}
+
+Установлена
+Installed
+Installiert
+
+Быстрый поиск по всем играм: ⌘K
+Quick search across all games: ⌘K
+Schnellsuche in allen Spielen: ⌘K
 """#
 }

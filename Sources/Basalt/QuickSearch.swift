@@ -75,7 +75,7 @@ struct QuickSearch: View {
             }
             .frame(width: 560)
             .background(Color(white: 0.13), in: .rect(cornerRadius: 18, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14)) }
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14)).allowsHitTesting(false) }
             .shadow(color: .black.opacity(0.5), radius: 40, y: 14)
             .padding(.top, 110)
             .accessibilityAddTraits(.isModal)

@@ -153,7 +153,7 @@ private struct DirectX12Steps: View {
         .background(.white.opacity(isTargeted ? 0.12 : 0.05), in: .rect(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder((gameTint ?? preferences.accentRGB).color, style: StrokeStyle(lineWidth: 2, dash: [7, 5])).opacity(isTargeted ? 1 : 0)
+                .strokeBorder((gameTint ?? preferences.accentRGB).color, style: StrokeStyle(lineWidth: 2, dash: [7, 5])).opacity(isTargeted ? 1 : 0).allowsHitTesting(false)
         }
         .dropDestination(for: URL.self) { files, _ in
             guard !isLocked, let file = files.first(where: \.isFileURL) else { return false }

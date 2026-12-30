@@ -13,7 +13,7 @@ struct UpdateBanner: View {
                     .padding(20)
                     .frame(width: 480, alignment: .leading)
                     .background(Color(white: 0.14), in: .rect(cornerRadius: 18, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14)) }
+                    .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14)).allowsHitTesting(false) }
                     .shadow(color: .black.opacity(0.45), radius: 28, y: 10)
                     .padding([.horizontal, .bottom], 24)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

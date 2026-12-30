@@ -409,10 +409,28 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         }
         check("поиск понимает первые буквы слов", QuickMatch.score("Resident Evil Village", QuickMatch.variants("rev")) == 2 && QuickMatch.score("Resident Evil Village", QuickMatch.variants("zzz")) == nil)
         check("пустой поиск показывает недавние", QuickMatch.find("", in: all, installed: []).map(\.id) == Array(store.visible(.played, sort: .recent, settings: preferences.values).prefix(7)).map(\.id))
+        navigator.hide(game, preferences)
+        await pause()
+        check("скрытая игра пропадает отовсюду, плашка появляется", navigator.hidden == game && !store.visible(.all, sort: .name, settings: preferences.values).contains(game))
+        for _ in 0..<60 where navigator.hidden != nil { try? await Task.sleep(for: .milliseconds(200)) }
+        await pause()
+        check("плашка уходит сама, игра остаётся скрытой", navigator.hidden == nil && preferences.hiddenGames.contains(game.id))
+        navigator.hide(game, preferences)
+        await pause()
+        await click(window, x: 700, y: 760)
+        check("щелчок по плашке не открывает игру под ней", navigator.hidden == game && navigator.game == nil)
+        // Ровно середина кнопки: раньше эта линия не нажималась.
+        await click(window, x: 945, y: 768)
+        check("«Отменить» возвращает игру", navigator.hidden == nil && !preferences.hiddenGames.contains(game.id) && store.visible(.all, sort: .name, settings: preferences.values).contains(game))
         navigator.isSearching = true
         await pause()
         await click(window, x: 100, y: 700)
         check("щелчок мимо закрывает поиск", !navigator.isSearching)
+        navigator.show(.library(.all))
+        await pause()
+        await click(window, x: 1090, y: 52)
+        await pause()
+        check("подсказка ⌘K в поле поиска открывает быстрый поиск", navigator.isSearching)
         navigator.isSearching = true
         await pause()
         store.openURL = { _ in true }
@@ -454,12 +472,14 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 let screens: [(String, (Navigator) -> Void)] = [
                     ("home", { _ in }), ("all", { $0.show(.library(.all)) }), ("history", { $0.show(.library(.played)) }), ("folder", { $0.show(.folder(horror.id)) }),
                     ("empty", { $0.show(.folder(empty.id)) }), ("editor", { $0.show(.library(.all)); $0.folder = FolderDraft(folder: horror, isNew: false) }),
-                    ("search", { $0.isSearching = true }), ("page", { if let game = store.games.first(where: { $0.id == 48000 }) { $0.open(game) } }),
+                    ("hidden", { $0.show(.library(.all)); if let game = store.games.first(where: { $0.id == 48000 }) { $0.hide(game, preferences) } }),
+                    ("restore", { preferences.hiddenGames = [48000, 570]; $0.show(.settings); $0.settingsTab = .games }),
+                    ("search", { preferences.hiddenGames = []; $0.isSearching = true }), ("page", { if let game = store.games.first(where: { $0.id == 48000 }) { $0.open(game) } }),
                 ]
                 for (name, prepare) in screens {
                     let navigator = Navigator()
                     prepare(navigator)
-                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 1100, height: 760))
+                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 1100, height: name == "restore" ? 1500 : 760))
                 }
             }
             preferences.language = .russian

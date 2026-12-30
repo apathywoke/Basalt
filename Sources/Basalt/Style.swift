@@ -83,7 +83,7 @@ struct Dialog<Content: View>: View {
                 .padding(26)
                 .frame(width: width)
                 .background(Color(white: 0.13), in: .rect(cornerRadius: 20, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)) }
+                .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false) } // Рамка поверх кнопок иначе крадёт щелчок ровно по своей средней линии.
                 .shadow(color: .black.opacity(0.5), radius: 40, y: 12)
                 .accessibilityAddTraits(.isModal)
         }
@@ -102,7 +102,7 @@ struct Panel<Content: View>: View {
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.black.opacity(0.32), in: .rect(cornerRadius: 18, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.08)) }
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.08)).allowsHitTesting(false) }
     }
 }
 

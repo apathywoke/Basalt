@@ -65,7 +65,7 @@ struct SummaryCard: View {
         .padding(16)
         .frame(width: 380)
         .background(Color(white: 0.12), in: .rect(cornerRadius: 20, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.14)) }
+        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.14)).allowsHitTesting(false) }
         .overlay(alignment: .topTrailing) {
             Button { engine.history.latest = nil } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.7))

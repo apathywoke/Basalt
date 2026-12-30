@@ -263,7 +263,7 @@ struct GameMenu: ViewModifier {
                 }
                 Menu(tr("В папку")) { FolderMenu(game: game) }
                 Divider()
-                Button(tr("Скрыть из библиотеки")) { preferences.hiddenGames.insert(game.id) }
+                Button(tr("Скрыть из библиотеки")) { navigator.hide(game, preferences) }
                 if store.copy(of: game, engine) != nil { Button(tr("Удалить с диска…"), role: .destructive) { navigator.removing = game } }
             }
     }

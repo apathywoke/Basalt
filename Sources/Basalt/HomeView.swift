@@ -215,12 +215,20 @@ struct LibraryView: View {
             if !search.isEmpty {
                 Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.white.opacity(0.6)).accessibilityLabel(tr("Очистить поиск"))
+            } else {
+                // Поле ищет на этой странице, а ⌘K по всей библиотеке и сразу запускает игру.
+                Button { navigator.isSearching = true } label: {
+                    Text(verbatim: "⌘K").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 7).frame(height: 22)
+                        .background(.white.opacity(0.12), in: .rect(cornerRadius: 6, style: .continuous)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).help(tr("Быстрый поиск по всем играм: ⌘K")).accessibilityLabel(tr("Быстрый поиск"))
             }
         }
-        .padding(.horizontal, 14)
-        .frame(width: 230, height: 36)
+        .padding(.leading, 14).padding(.trailing, search.isEmpty ? 8 : 14)
+        .frame(width: 250, height: 36)
         .background(.white.opacity(0.10), in: .capsule)
-        .overlay { Capsule().strokeBorder(isSearching ? preferences.accentColor : .white.opacity(0.08), lineWidth: isSearching ? 2 : 1) }
+        .overlay { Capsule().strokeBorder(isSearching ? preferences.accentColor : .white.opacity(0.08), lineWidth: isSearching ? 2 : 1).allowsHitTesting(false) }
         .background { Button("") { isSearching = true }.keyboardShortcut("f").disabled(!isPageShown).opacity(0).accessibilityHidden(true) }
     }
 

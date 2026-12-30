@@ -167,7 +167,7 @@ private struct LookSettings: View {
 
     private func circle(_ color: Color, _ isSelected: Bool) -> some View {
         Circle().fill(color).frame(width: 26, height: 26).padding(4)
-            .overlay { Circle().strokeBorder(.white.opacity(isSelected ? 1 : 0), lineWidth: 2) }
+            .overlay { Circle().strokeBorder(.white.opacity(isSelected ? 1 : 0), lineWidth: 2).allowsHitTesting(false) }
             .contentShape(.circle)
     }
 
@@ -183,7 +183,7 @@ private struct LookSettings: View {
             }
         }
         .clipShape(.rect(cornerRadius: 8, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.12)) }
+        .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false) }
     }
 }
 
@@ -349,8 +349,10 @@ private struct GamesSettings: View {
     }
 
     @ViewBuilder private var hiddenGames: some View {
-        let hidden = store.games.filter { preferences.hiddenGames.contains($0.id) }
+        // Установленные сверху: они занимают место, хотя в библиотеке их не видно.
+        let all = store.games.filter { preferences.hiddenGames.contains($0.id) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let hidden = all.filter { store.copy(of: $0, engine) != nil } + all.filter { store.copy(of: $0, engine) == nil }
         Field(tr("Скрытые игры")) {
             if hidden.isEmpty {
                 Text(tr("Пока ничего не скрыто. Чтобы скрыть игру, нажми на карточку правой кнопкой."))
@@ -360,6 +362,10 @@ private struct GamesSettings: View {
                     ForEach(hidden) { game in
                         HStack {
                             Text(game.name).font(.system(size: 14)).lineLimit(1)
+                            if let copy = store.copy(of: game, engine) {
+                                Text(copy.size.map { tr("Занимает \($0.shortSizeText)") } ?? tr("Установлена"))
+                                    .font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).lineLimit(1).fixedSize()
+                            }
                             Spacer()
                             Button(tr("Вернуть")) { preferences.hiddenGames.remove(game.id) }
                                 .buttonStyle(QuietButton()).accessibilityLabel(tr("Вернуть \(game.name)"))
@@ -481,7 +487,7 @@ private struct PresetSwatch: View {
                         }
                     }
                 }
-                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.16)) }
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.16)).allowsHitTesting(false) }
             Text(preset.title).font(.system(size: 13, weight: .medium))
         }
         .contentShape(.rect)
@@ -506,7 +512,7 @@ struct Chip: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 if let dot {
-                    Circle().fill(dot).frame(width: 12, height: 12).overlay { Circle().strokeBorder(.white.opacity(0.5)) }
+                    Circle().fill(dot).frame(width: 12, height: 12).overlay { Circle().strokeBorder(.white.opacity(0.5)).allowsHitTesting(false) }
                 }
                 if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)).frame(width: 12) }
                 Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize()
@@ -559,7 +565,7 @@ struct Tile<Picture: View>: View {
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: detail == nil ? nil : .infinity)
             .background(isSelected ? AnyShapeStyle(accent.opacity(0.18)) : AnyShapeStyle(.white.opacity(isHovered ? 0.12 : 0.06)), in: .rect(cornerRadius: 14, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(isSelected ? accent : .white.opacity(0.08), lineWidth: isSelected ? 2 : 1) }
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(isSelected ? accent : .white.opacity(0.08), lineWidth: isSelected ? 2 : 1).allowsHitTesting(false) }
             .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)

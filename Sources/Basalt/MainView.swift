@@ -27,6 +27,10 @@ final class Navigator {
     var folder: FolderDraft?
     /// Открыт быстрый поиск.
     var isSearching = false
+    /// Игра, которую только что скрыли: пока видна плашка, это можно отменить.
+    var hidden: Game?
+    /// У каждой плашки свой отсчёт, даже если снова скрыли ту же игру.
+    private(set) var hiddenCount = 0
     /// Карточка, из которой открыли страницу, и сама область страницы. Обе в координатах окна.
     @ObservationIgnored private var origin: CGRect?
     @ObservationIgnored let page = Place()
@@ -78,6 +82,13 @@ final class Navigator {
     func restart(at screen: Screen) {
         show(screen)
         (past, future) = ([], [])
+    }
+
+    func hide(_ game: Game, _ preferences: Preferences) {
+        preferences.hiddenGames.insert(game.id)
+        hidden = game
+        hiddenCount += 1
+        AccessibilityNotification.Announcement(tr("Игра скрыта")).post()
     }
 
     /// Папку удалили: возвращаться на её страницу некуда.
@@ -277,6 +288,15 @@ struct MainView: View {
             }
         }
         .animation(.smooth(duration: 0.4), value: engine.history.latest)
+        .overlay(alignment: .bottom) {
+            // Игру могли уже вернуть в настройках, тогда отменять нечего.
+            if let game = navigator.hidden, preferences.hiddenGames.contains(game.id) {
+                HiddenNote(game: game, number: navigator.hiddenCount).id(navigator.hiddenCount).padding(.bottom, 24).padding(.leading, preferences.isSidebarCompact ? 76 : 240)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: navigator.hidden)
+        .animation(.smooth(duration: 0.3), value: preferences.hiddenGames)
         .overlay {
             ZStack {
                 if let game = navigator.options { GameOptions(game: game).tinted(by: game).transition(.opacity) }
@@ -414,5 +434,43 @@ struct SidebarRow: View {
         .help(preferences.isSidebarCompact ? title : "")
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// «Игра скрыта · Отменить». Уходит сама, но ждёт, пока на ней мышь.
+struct HiddenNote: View {
+    let game: Game
+    let number: Int
+    @Environment(Preferences.self) private var preferences
+    @Environment(Navigator.self) private var navigator
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "eye.slash").font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Скрыто: \(game.name)")).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text(tr("Вернуть можно и позже: Настройки, раздел «Игры»")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+            }
+            Button(tr("Отменить")) {
+                preferences.hiddenGames.remove(game.id)
+                navigator.hidden = nil
+            }
+            .buttonStyle(QuietButton(height: 32))
+        }
+        .padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 11)
+        .frame(maxWidth: 520).fixedSize(horizontal: true, vertical: true)
+        .background(Color(white: 0.15), in: .capsule)
+        .overlay { Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false) }
+        .shadow(color: .black.opacity(0.45), radius: 24, y: 8)
+        // Иначе щелчок по тексту проваливается на обложку под плашкой.
+        .contentShape(.rect)
+        .onTapGesture {}
+        .onHover { isHovered = $0 }
+        .task(id: isHovered) {
+            guard !isHovered else { return }
+            try? await Task.sleep(for: .seconds(7))
+            if !Task.isCancelled, navigator.hiddenCount == number { navigator.hidden = nil }
+        }
     }
 }
