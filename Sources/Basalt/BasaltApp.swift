@@ -44,6 +44,10 @@ struct BasaltApp: App {
                 Button(tr("Настройки…")) { navigator.show(.settings) }.keyboardShortcut(",").disabled(store.account == nil)
             }
             CommandGroup(after: .toolbar) {
+                let isLocked = store.account == nil || navigator.hasDialog || engine.launch != nil
+                Button(tr("Назад")) { navigator.goBack() }.keyboardShortcut("[").disabled(isLocked || !navigator.canGoBack)
+                Button(tr("Вперёд")) { navigator.goForward() }.keyboardShortcut("]").disabled(isLocked || !navigator.canGoForward)
+                Divider()
                 Button(tr("Обновить библиотеку")) { Task { await store.reload() } }
                     .keyboardShortcut("r").disabled(store.account == nil)
             }
@@ -61,6 +65,7 @@ struct RootView: View {
     @Environment(SpeedStore.self) private var speed
     @Environment(\.scenePhase) private var scenePhase
     @State private var macGames = MacGames()
+    @State private var gestures: Gestures?
 
     /// Через сколько секунд проверять состояние. `nil`: не проверять.
     private var pace: Double? {
@@ -85,13 +90,17 @@ struct RootView: View {
         .tint(preferences.accentColor)
         .preferredColorScheme(.dark)
         .task {
-            navigator.show(preferences.startScreen.screen)
+            navigator.restart(at: preferences.startScreen.screen)
             engine.requiredDirectX = { [speed] in speed.entries[$0]?.directX }
             macGames.watch(started: { folder in
                 if let id = store.game(inFolder: folder) { engine.nativeStarted(id) }
             }, ended: { folder, seconds in
                 if let id = store.game(inFolder: folder) { engine.history.add(id, seconds: seconds) }
             })
+            let gestures = Gestures(navigator, preferences)
+            gestures.isBlocked = { [store, navigator, engine] in store.account == nil || navigator.hasDialog || engine.launch != nil }
+            gestures.start()
+            self.gestures = gestures
             Updates.shared.isBusy = { [engine] in
                 if case .installing = engine.phase { return true }
                 return engine.isPlaying || engine.isLaunching || engine.directX12 == .connecting
@@ -115,7 +124,7 @@ struct RootView: View {
         // Вышли из Steam: чужая библиотека на экране не остаётся.
         .onChange(of: engine.connection) { old, new in
             if old == .leaving, new == .signedOut {
-                navigator.show(preferences.startScreen.screen)
+                navigator.restart(at: preferences.startScreen.screen)
                 store.disconnect()
             }
         }

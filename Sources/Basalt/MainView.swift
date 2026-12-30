@@ -28,20 +28,89 @@ final class Navigator {
     private(set) var highlighted: Game?
     private var pending: Task<Void, Never>?
 
+    /// Место, где человек уже был. Для игры помним и карточку, из которой её открыли.
+    private struct Stop: Equatable {
+        let screen: Screen, game: Game?, origin: CGRect?
+        static func == (a: Stop, b: Stop) -> Bool { a.screen == b.screen && a.game == b.game }
+    }
+
+    private var past: [Stop] = []
+    private var future: [Stop] = []
+    /// Свайп, который сейчас ведут пальцами.
+    private(set) var swipe: (direction: Swipe.Direction, part: Double)?
+
+    var canGoBack: Bool { !past.isEmpty || game != nil }
+    var canGoForward: Bool { !future.isEmpty }
+
+    private var here: Stop { Stop(screen: screen, game: game, origin: origin) }
+
+    private func leave(for next: Stop) {
+        guard next != here else { return }
+        past.append(here)
+        if past.count > 50 { past.removeFirst() }
+        future = []
+    }
+
+    private func arrive(_ stop: Stop, closingDialogs: Bool = true) {
+        pending?.cancel()
+        // Страница возвращается в карточку, только если под ней тот же экран.
+        if game == nil || stop.game != nil || stop.screen != screen { origin = stop.game != nil && stop.screen == screen ? stop.origin : nil }
+        if let game = stop.game { highlighted = game }
+        if closingDialogs { (removing, options, license, isSigningOut) = (nil, nil, nil, false) }
+        (screen, game) = (stop.screen, stop.game)
+    }
+
     func show(_ screen: Screen) {
+        let next = Stop(screen: screen, game: nil, origin: nil)
+        leave(for: next)
+        // Меню слева: страница игры не прыгает в карточку чужого экрана.
         origin = nil
-        (game, removing, options, license, isSigningOut) = (nil, nil, nil, nil, false)
-        self.screen = screen
+        arrive(next)
+    }
+
+    /// Первый экран после запуска или выхода: возвращаться с него некуда.
+    func restart(at screen: Screen) {
+        show(screen)
+        (past, future) = ([], [])
     }
 
     func open(_ game: Game, from place: CGRect? = nil) {
-        pending?.cancel()
+        let next = Stop(screen: screen, game: game, origin: place)
+        leave(for: next)
+        arrive(next, closingDialogs: false)
         origin = place
-        highlighted = game
-        self.game = game
     }
 
-    func close() { game = nil }
+    func goBack() {
+        // На страницу игры могли попасть и без истории.
+        guard let stop = past.popLast() ?? (game == nil ? nil : Stop(screen: screen, game: nil, origin: nil)) else { return }
+        future.append(here)
+        arrive(stop)
+    }
+
+    func goForward() {
+        guard let stop = future.popLast() else { return }
+        past.append(here)
+        arrive(stop)
+    }
+
+    /// Пальцы ведут страницу.
+    func pull(_ direction: Swipe.Direction, _ part: Double) { swipe = (direction, part) }
+
+    /// Пальцы убрали. `nil`: передумали.
+    func release(_ direction: Swipe.Direction?) {
+        withAnimation(.smooth(duration: Grow.duration)) {
+            swipe = nil
+            switch direction {
+            case .back: goBack()
+            case .forward: goForward()
+            case nil: break
+            }
+        }
+    }
+
+    /// Насколько страница игры уже сжалась к своей карточке вслед за пальцами.
+    var shrink: Double { game != nil && swipe?.direction == .back ? (swipe?.part ?? 0) * 0.35 : 0 }
 
     /// Куда должна вернуться страница. Карточку, уехавшую за край, не ищем.
     var localOrigin: CGRect? {
@@ -87,6 +156,7 @@ struct MainView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { navigator.page.frame = $0 }
+            .overlay { SwipeArrow() }
         }
         .animation(.smooth(duration: Grow.duration), value: navigator.game)
         .background {

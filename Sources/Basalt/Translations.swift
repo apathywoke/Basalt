@@ -313,6 +313,10 @@ Anmelden
 Sign in to Steam
 Bei Steam anmelden
 
+Вперёд
+Forward
+Vor
+
 Время в игре
 Play time
 Spielzeit
@@ -1360,6 +1364,10 @@ Zurücksetzen
 Сбросить
 Reset
 Zurücksetzen
+
+Свайп двумя пальцами вправо или ⌘[
+Swipe right with two fingers or ⌘[
+Mit zwei Fingern nach rechts wischen oder ⌘[
 
 Сверяю подпись, чтобы не поставить подделку.
 Verifying the signature so that no fake gets installed.

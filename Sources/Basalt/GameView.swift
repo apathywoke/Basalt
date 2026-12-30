@@ -33,8 +33,9 @@ struct GameView: View {
         }
         .background { Backdrop(game: game) }
         .overlay(alignment: .topLeading) {
-            Button { navigator.close() } label: { Label(tr("Назад"), systemImage: "chevron.left") }
+            Button { navigator.goBack() } label: { Label(tr("Назад"), systemImage: "chevron.left") }
                 .buttonStyle(QuietButton())
+                .help(tr("Свайп двумя пальцами вправо или ⌘["))
                 .background(.black.opacity(0.45), in: .capsule)
                 .keyboardShortcut(.cancelAction)
                 .padding(24)

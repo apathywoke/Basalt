@@ -152,6 +152,82 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("после выхода библиотеки на экране нет", alone.account == nil && alone.games.isEmpty)
     }
 
+    /// Свайпы, щипок, кнопки мыши и история. События собраны так, как их присылает трекпад.
+    private static func checkGestures(_ store: LibraryStore, _ window: NSWindow, _ navigator: Navigator, _ check: (String, Bool) -> Void) async {
+        func run(_ moves: [(Double, Double)], back: Bool = true, forward: Bool = true) -> Swipe.Answer {
+            var swipe = Swipe()
+            swipe.begin(back: back, forward: forward)
+            for move in moves { _ = swipe.move(move.0, move.1, isOver: false, isInertia: false) }
+            return swipe.move(0, 0, isOver: true, isInertia: false)
+        }
+        let right = Array(repeating: (20.0, 1.0), count: 8), left = right.map { (-$0.0, $0.1) }
+        check("свайп вправо ведёт назад, влево вперёд", run(right) == .finish(.back) && run(left) == .finish(.forward))
+        check("прокрутка вниз остаётся прокруткой", run(Array(repeating: (3, 20), count: 9)) == .pass && run(Array(repeating: (12, 10), count: 9)) == .pass)
+        check("короткое движение не срабатывает, а резкое срабатывает", run(Array(repeating: (4, 0), count: 8)) == .cancel && run([(6, 0), (22, 0), (30, 0)]) == .finish(.back))
+        check("повёл обратно, значит передумал", run(right + Array(repeating: (-15, 0), count: 6)) == .cancel)
+        check("идти некуда: свайпа нет", run(right, back: false) == .pass && run(left, forward: false) == .pass)
+        var pinch = Pinch()
+        check("щипок копится до ступени", pinch.add(0.1) == 0 && pinch.add(0.13) == 1 && pinch.add(-0.5) == -2)
+
+        let games = Array(store.games.prefix(2)), path = Navigator()
+        path.restart(at: .home)
+        check("на первом экране возвращаться некуда", !path.canGoBack && !path.canGoForward)
+        path.show(.library(.all)); path.show(.library(.all)); path.open(games[0], from: CGRect(x: 1, y: 1, width: 9, height: 9)); path.show(.settings)
+        path.goBack()
+        check("назад из настроек на страницу игры", path.screen == .library(.all) && path.game == games[0])
+        path.goBack()
+        check("назад в библиотеку, повторы не копятся", path.screen == .library(.all) && path.game == nil)
+        path.goBack()
+        check("назад на главную", path.screen == .home && !path.canGoBack)
+        path.goForward(); path.goForward()
+        check("вперёд к той же игре", path.game == games[0] && path.canGoForward)
+        path.open(games[1])
+        check("новый переход стирает «вперёд»", !path.canGoForward && path.game == games[1])
+
+        let preferences = freshPreferences(), gestures = Gestures(navigator, preferences)
+        func scroll(_ phase: Int64, _ dx: Double, _ dy: Double = 0, inertia: Int64 = 0) -> Bool {
+            guard let source = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx), wheel3: 0) else { return false }
+            source.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            source.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            source.setIntegerValueField(.scrollWheelEventMomentumPhase, value: inertia)
+            return NSEvent(cgEvent: source).map { gestures.handle($0, in: window) } ?? false
+        }
+        navigator.restart(at: .home)
+        navigator.open(games[0])
+        try? await Task.sleep(for: .milliseconds(500))
+        if NSEvent.isSwipeTrackingFromScrollEventsEnabled {
+            _ = scroll(1, 0)
+            for _ in 0..<5 { _ = scroll(2, 20) }
+            check("страница идёт за пальцами", navigator.game == games[0] && navigator.swipe?.direction == .back && navigator.shrink > 0.1)
+            for _ in 0..<4 { _ = scroll(2, 20) }
+            let isOurs = scroll(4, 0)
+            check("отпустил: вернулись на главную", isOurs && navigator.game == nil && navigator.swipe == nil && navigator.canGoForward)
+            check("инерция после свайпа не прокручивает новую страницу", scroll(0, 30, inertia: 2))
+            _ = scroll(1, 0)
+            for _ in 0..<9 { _ = scroll(2, 0, 20) }
+            check("обычная прокрутка проходит дальше", !scroll(4, 0) && navigator.game == nil)
+            gestures.isBlocked = { true }
+            _ = scroll(1, 0)
+            for _ in 0..<9 { _ = scroll(2, -20) }
+            check("поверх окна вопрос: жесты молчат", !scroll(4, 0) && navigator.game == nil)
+            gestures.isBlocked = { false }
+        } else { print("—      свайп между страницами выключен в настройках macOS, живую часть не проверяю") }
+        try? await Task.sleep(for: .milliseconds(500))
+        check("над рядом игр листается ряд", gestures.isOverRow(NSPoint(x: 700, y: 820 - 600), in: window) && !gestures.isOverRow(NSPoint(x: 700, y: 820 - 200), in: window))
+        func mouse(_ button: UInt32) {
+            guard let source = CGEvent(mouseEventSource: nil, mouseType: .otherMouseUp, mouseCursorPosition: .zero, mouseButton: CGMouseButton(rawValue: button)!) else { return }
+            source.setIntegerValueField(.mouseEventButtonNumber, value: Int64(button))
+            if let event = NSEvent(cgEvent: source) { _ = gestures.handle(event, in: window) }
+        }
+        navigator.restart(at: .home)
+        navigator.show(.settings)
+        mouse(3)
+        check("боковая кнопка мыши: назад", navigator.screen == .home)
+        mouse(4)
+        check("вторая боковая кнопка: вперёд", navigator.screen == .settings)
+        navigator.restart(at: .home)
+    }
+
     /// Сама замена программы проверяется отдельно: scripts/check-updates.sh.
     private static func checkUpdates(_ check: (String, Bool) -> Void) {
         let text = "\n[en]\n- One\n- Two\n[ru]\n- Раз\n"
@@ -579,6 +655,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             try? await Task.sleep(for: .milliseconds(400))
             await click(window, x: 543, y: 398)
             check("выбор языка нажатием: \(preferences.language)", preferences.language == .english && Translator.shared.language == .english && tr("Настройки") == "Settings")
+            await checkGestures(store, window, navigator, check)
             // Первый экран: одна кнопка на каждом шаге.
             let nobody = LibraryStore(steam: nothing, engineSteam: nothing, defaults: suite("nobody"), findMacSteam: { false }), guide = Navigator()
             var steps: [EngineStore.Action] = []
@@ -698,7 +775,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             if let game = store.visible(.all, sort: .recent, settings: Settings()).dropFirst(2).first { navigator.open(game, from: CGRect(x: 671, y: 104, width: 178, height: 267)) }
             await frames("open")
             try? await Task.sleep(for: .seconds(2))
-            navigator.close()
+            navigator.goBack()
             await frames("close")
             exit(0)
         }
@@ -776,6 +853,16 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.preview(EngineStore.Phase.ready)
             engine.update(status: signedIn(), installs: [:], folders: [:])
             await shoot("page-no-mac-steam", folder, alone, preferences, single)
+            // Свайп на полпути: страница игры сжимается к своей обложке, а стрелка показывает, что уже можно отпускать.
+            let swiping = library()
+            if let game = store.games.first(where: { $0.id == 570 }) { swiping.open(game, from: CGRect(x: 670, y: 104, width: 178, height: 267)) }
+            swiping.pull(.back, 0.3)
+            await shoot("swipe-start", folder, store, preferences, swiping)
+            swiping.pull(.back, 0.8)
+            await shoot("swipe-back", folder, store, preferences, swiping)
+            swiping.goBack()
+            swiping.pull(.forward, 0.7)
+            await shoot("swipe-forward", folder, store, preferences, swiping)
             // Обновление: плашка на каждом шаге и раздел в настройках.
             let next = Release(version: "0.3", notes: ["Поддержка Epic Games", "Игры со своим окном запуска узнаются сразу", "Исправлено зависание роликов"], size: 5_400_000)
             for (name, state) in [("moving", Updates.State.needsMoving), ("found", .found(next)), ("loading", .downloading(DownloadProgress(received: 2_300_000, total: 5_400_000, speed: 1_800_000))),
