@@ -28,7 +28,7 @@ struct ProblemBanner: View {
                 .background(Color(white: 0.14), in: .rect(cornerRadius: 18, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14)) }
                 .shadow(color: .black.opacity(0.45), radius: 28, y: 10)
-                .padding(24)
+                .padding([.horizontal, .bottom], 24)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .accessibilityElement(children: .contain)
             }

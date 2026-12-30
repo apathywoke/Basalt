@@ -20,7 +20,7 @@ final class Problems {
 enum Health {
     /// Отчёт macOS о прошлом падении.
     private(set) static var lastCrash: URL?
-    private static var marker: URL { .applicationSupportDirectory.appending(path: "Basalt/running.txt") }
+    private static var marker: URL { EngineHome.standard.appending(path: "running.txt") }
     private static let reports = URL.homeDirectory.appending(path: "Library/Logs/DiagnosticReports")
 
     static func start() {

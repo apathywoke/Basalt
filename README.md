@@ -47,10 +47,18 @@ This is an early version, and not every game runs. Games with strict anti-cheat 
 scripts/build-app.sh
 ```
 
-Needs Swift 6.2. The app appears in `build/`.
+Needs Swift 6.2. The app appears in `build/`. Your own build does not update itself: that needs the author's signing key.
+
+## Release a new version
+
+1. Change `VERSION` and write the news in `Notes/<version>.txt` (`[en]`, `[ru]`, `[de]`), then commit to `main`.
+2. `scripts/check-updates.sh` rehearses an update on throwaway copies.
+3. `scripts/release.sh` builds, signs and updates `appcast.xml`. `scripts/release.sh publish` also puts it on GitHub, after asking.
+
+The first time, `scripts/make-key.sh` creates the signing key. Its private half stays in your Keychain. Back it up: without it nobody can be updated.
 
 ---
 
-Built on [Wine](https://www.winehq.org), [Gcenx's macOS builds](https://github.com/Gcenx/macOS_Wine_builds) and [DXMT](https://github.com/3Shain/dxmt). Not affiliated with Valve, Apple or Microsoft.
+Built on [Wine](https://www.winehq.org), [Gcenx's macOS builds](https://github.com/Gcenx/macOS_Wine_builds) and [DXMT](https://github.com/3Shain/dxmt). Updates by [Sparkle](https://sparkle-project.org). Not affiliated with Valve, Apple or Microsoft.
 
 Licensed under [GPL-3.0](LICENSE). The `Engine` folder is under [LGPL-2.1 or later](Engine/LICENSE), see its [notice](Engine/NOTICE.md).

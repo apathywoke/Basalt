@@ -75,7 +75,12 @@ struct RootView: View {
         Group {
             if store.account == nil { WelcomeView() } else { MainView() }
         }
-        .overlay(alignment: .bottom) { ProblemBanner() }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                UpdateBanner()
+                ProblemBanner()
+            }
+        }
         .foregroundStyle(.white)
         .tint(preferences.accentColor)
         .preferredColorScheme(.dark)
@@ -87,6 +92,11 @@ struct RootView: View {
             }, ended: { folder, seconds in
                 if let id = store.game(inFolder: folder) { engine.history.add(id, seconds: seconds) }
             })
+            Updates.shared.isBusy = { [engine] in
+                if case .installing = engine.phase { return true }
+                return engine.isPlaying || engine.isLaunching || engine.directX12 == .connecting
+            }
+            Updates.shared.start(checks: preferences.checksUpdates)
             await store.start()
             await engine.start()
         }
@@ -109,6 +119,7 @@ struct RootView: View {
                 store.disconnect()
             }
         }
+        .onChange(of: preferences.checksUpdates) { _, isOn in Updates.shared.setChecks(isOn) }
         .onChange(of: preferences.keepsJournal) { _, isOn in
             if !isOn { Journal.shared.note("программа", "журнал выключили") }
             Journal.shared.isOn = isOn

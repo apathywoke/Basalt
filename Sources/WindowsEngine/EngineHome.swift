@@ -6,7 +6,11 @@ public struct EngineHome: Sendable {
 
     public let root: URL
 
-    public init(root: URL = .applicationSupportDirectory.appending(path: "Basalt")) {
+    /// Папка Basalt. Пробная сборка для проверки обновлений живёт в своей, чтобы не задеть настоящую.
+    public static let standard = URL.applicationSupportDirectory
+        .appending(path: Bundle.main.object(forInfoDictionaryKey: "BasaltFolder") as? String ?? "Basalt")
+
+    public init(root: URL = EngineHome.standard) {
         self.root = root
     }
 

@@ -417,10 +417,7 @@ private struct AccountSettings: View {
             Text(tr("Меню у верхнего края экрана сменит язык после перезапуска Basalt.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
         }
         JournalPanel()
-        Panel(title: tr("Этот Mac")) {
-            let mac = MacInfo.current
-            Text(tr("\(mac.chip), память \(mac.memory), macOS \(mac.system)")).font(.system(size: 14)).foregroundStyle(.white.opacity(0.85))
-        }
+        AboutPanel()
     }
 }
 

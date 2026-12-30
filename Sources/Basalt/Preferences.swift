@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import WindowsEngine
 
 // MARK: - Варианты
 
@@ -333,6 +334,8 @@ struct Settings: Codable, Equatable {
     var speed = SpeedProfile()
     var gameSpeed: [Int: SpeedProfile] = [:]
     var lightensSteam = true
+    /// Раз в день спрашивать у GitHub, есть ли новая версия.
+    var checksUpdates = true
     /// Журнал работы на этом Mac. Никуда не отправляется.
     var keepsJournal = true
     var showsFrameCounter = false
@@ -481,7 +484,7 @@ final class Preferences {
     /// Возвращает вид к исходному. Избранное и скрытые игры не трогает.
     func reset() {
         var fresh = Settings()
-        (fresh.favorites, fresh.hiddenGames, fresh.plainMathGames, fresh.gameSpeed, fresh.directX12Games, fresh.language, fresh.keepsJournal) = (values.favorites, values.hiddenGames, values.plainMathGames, values.gameSpeed, values.directX12Games, values.language, values.keepsJournal)
+        (fresh.favorites, fresh.hiddenGames, fresh.plainMathGames, fresh.gameSpeed, fresh.directX12Games, fresh.language, fresh.keepsJournal, fresh.checksUpdates) = (values.favorites, values.hiddenGames, values.plainMathGames, values.gameSpeed, values.directX12Games, values.language, values.keepsJournal, values.checksUpdates)
         removeWallpaper()
         values = fresh
     }
@@ -492,7 +495,7 @@ final class Preferences {
 
     // MARK: Обои
 
-    private static let folder = URL.applicationSupportDirectory.appending(path: "Basalt")
+    private static let folder = EngineHome.standard
 
     var wallpaperURL: URL? { values.wallpaper.map { Self.folder.appending(path: $0) } }
 

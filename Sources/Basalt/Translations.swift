@@ -25,6 +25,10 @@ Basalt соберёт случайный вид. Нажимай, пока не �
 Basalt puts together a random look. Keep clicking until you like it
 Basalt stellt einen zufälligen Stil zusammen. Klick, bis er dir gefällt
 
+Basalt только спрашивает у GitHub, есть ли новая версия. Ставишь её ты сам
+Basalt only asks GitHub whether there is a new version. You decide when to install it
+Basalt fragt nur bei GitHub nach einer neuen Version. Installieren musst du sie selbst
+
 Basalt хранит свою копию
 Basalt keeps its own copy
 Basalt speichert eine eigene Kopie
@@ -365,6 +369,10 @@ Steam-Abmeldung läuft
 Move up: {1}
 Nach oben: {1}
 
+Вышла версия {1}
+Version {1} is out
+Version {1} ist da
+
 Главная
 Home
 Startseite
@@ -492,6 +500,10 @@ Steam verwaltet den Download.
 Закат
 Sunset
 Abendrot
+
+Закончи игру и перезапусти Basalt, когда будет удобно.
+Finish your game and restart Basalt when it suits you.
+Spiel in Ruhe zu Ende und starte Basalt neu, wenn es dir passt.
 
 Закрывать окно Steam во время игры
 Close the Steam window while playing
@@ -901,6 +913,10 @@ Du brauchst Version {1}
 Sign in to Steam
 Bei Steam anmelden
 
+О программе
+About
+Über Basalt
+
 Обложки
 Covers
 Cover
@@ -913,9 +929,25 @@ Aktualisieren
 Refresh library
 Bibliothek aktualisieren
 
+Обновление готово
+The update is ready
+Das Update ist bereit
+
+Обновление не установилось
+The update was not installed
+Das Update wurde nicht installiert
+
+Обновления приходят с GitHub
+Updates come from GitHub
+Updates kommen von GitHub
+
 Обновляю
 Refreshing
 Wird aktualisiert
+
+Обновляю Basalt
+Updating Basalt
+Basalt wird aktualisiert
 
 Общая настройка
 Shared setting
@@ -1021,6 +1053,10 @@ Open
 Open Steam
 Steam öffnen
 
+Открыть «Программы»
+Open Applications
+„Programme“ öffnen
+
 Открыть сайт Apple
 Open Apple's website
 Apple-Website öffnen
@@ -1056,6 +1092,10 @@ Der erste Start kann dauern. Wenn Steam etwas gefragt hat, antworte in seinem Fe
 Перезапусти Mac и попробуй ещё раз. Если не поможет, собери отчёт в настройках.
 Restart the Mac and try again. If that doesn't help, create a report in settings.
 Starte den Mac neu und versuch es noch mal. Wenn das nicht hilft, erstell in den Einstellungen einen Bericht.
+
+Перезапустить
+Restart
+Neu starten
 
 Плотно
 Tight
@@ -1100,6 +1140,10 @@ Bestätige das Löschen im Steam-Fenster.
 Подтверди установку в окне Steam.
 Confirm the installation in the Steam window.
 Bestätige die Installation im Steam-Fenster.
+
+Позже
+Later
+Später
 
 Пока ничего не скрыто. Чтобы скрыть игру, нажми на карточку правой кнопкой.
 Nothing is hidden yet. To hide a game, right-click its card.
@@ -1193,6 +1237,14 @@ Akzeptieren und installieren
 Have fun!
 Viel Spaß!
 
+Проверить обновления
+Check for updates
+Nach Updates suchen
+
+Проверь интернет и попробуй ещё раз. Basalt продолжает работать как раньше.
+Check your internet and try again. Basalt keeps working as before.
+Prüfe dein Internet und versuch es noch mal. Basalt läuft weiter wie bisher.
+
 Проверь интернет. Если он работает, открой Steam и посмотри, что он пишет.
 Check your internet. If it works, open Steam and see what it says.
 Prüfe dein Internet. Wenn es funktioniert, öffne Steam und schau, was dort steht.
@@ -1204,6 +1256,18 @@ Prüfe die Schreibweise von „{1}“.
 Проверь, что приложение Steam установлено на этом Mac.
 Check that the Steam app is installed on this Mac.
 Prüfe, ob die Steam-App auf diesem Mac installiert ist.
+
+Проверять обновления раз в день
+Check for updates once a day
+Einmal täglich nach Updates suchen
+
+Проверяю
+Checking
+Wird geprüft
+
+Проверяю обновление
+Checking the update
+Update wird geprüft
 
 Просторно
 Roomy
@@ -1277,6 +1341,10 @@ Zurücksetzen
 Reset
 Zurücksetzen
 
+Сверяю подпись, чтобы не поставить подделку.
+Verifying the signature so that no fake gets installed.
+Die Signatur wird geprüft, damit keine Fälschung installiert wird.
+
 Свой цвет
 Custom color
 Eigene Farbe
@@ -1288,6 +1356,14 @@ Eigenes Bild
 Сделать быстрее
 Make it faster
 Schneller machen
+
+Сейчас программа закроется и откроется снова.
+The app will close and open again in a moment.
+Das Programm schließt sich gleich und öffnet sich wieder.
+
+Сейчас стоит {1}. Загрузка {2}.
+You have {1}. The download is {2}.
+Installiert ist {1}. Download {2}.
 
 Серверы с защитой VAC могут не пустить на Mac.
 Servers protected by VAC may refuse a Mac.
@@ -1320,6 +1396,10 @@ Wird geladen, {1} %
 Скачиваю движок и Steam
 Downloading the engine and Steam
 Engine und Steam werden geladen
+
+Скачиваю обновление
+Downloading the update
+Update wird geladen
 
 Скорее не потянет
 Probably too heavy
@@ -1356,6 +1436,10 @@ Die Anforderungen des Spiels werden im Steam-Shop abgerufen.
 Сначала закрой игру
 Close the game first
 Beende zuerst das Spiel
+
+Сначала перенеси Basalt в папку «Программы» и открой оттуда: здесь macOS не даст его заменить.
+First move Basalt to the Applications folder and open it there: macOS won't let it be replaced here.
+Verschiebe Basalt zuerst in den Ordner „Programme“ und öffne es dort: Hier lässt macOS es nicht ersetzen.
 
 Соберёт журнал в один файл без личных данных. Отправляешь его ты сам
 Puts the log into one file without personal data. You send it yourself
@@ -1417,6 +1501,10 @@ Die Windows-Version ist installiert. Es gibt auch eine native Mac-Version, die s
 That is how many frames per second the game showed on your Mac last time.
 So viele Bilder pro Sekunde zeigte das Spiel zuletzt auf deinem Mac.
 
+Страница на GitHub
+GitHub page
+GitHub-Seite
+
 Строгие
 Sharp
 Eckig
@@ -1456,6 +1544,10 @@ Du hast {1} gespielt
 Тёмный
 Dark
 Dunkel
+
+У тебя последняя версия
+You have the latest version
+Du hast die neueste Version
 
 Убрать из избранного
 Remove from favorites
@@ -1549,6 +1641,10 @@ Die Datei {1} wurde fehlerhaft geladen. Versuche es erneut.
 The file did not open. The download may be incomplete. Download it again.
 Die Datei lässt sich nicht öffnen. Vielleicht wurde sie nicht ganz geladen. Lade sie noch einmal.
 
+Файл обновления не прошёл проверку подписи, поэтому Basalt его не поставил. Попробуй позже.
+The update failed the signature check, so Basalt did not install it. Try again later.
+Das Update hat die Signaturprüfung nicht bestanden, deshalb hat Basalt es nicht installiert. Versuch es später noch mal.
+
 Файлы движка изменены. Удали движок и установи его ещё раз.
 The engine files were changed. Remove the engine and install it again.
 Die Engine-Dateien wurden geändert. Entferne die Engine und installiere sie neu.
@@ -1620,6 +1716,10 @@ Lief ordentlich
 Шла плавно
 Ran smoothly
 Lief flüssig
+
+Эта сборка обновляется только вручную
+This build can only be updated by hand
+Dieser Build lässt sich nur von Hand aktualisieren
 
 Это версия {1}, а Basalt работает с {2}. Скачай её по кнопке ниже.
 This is version {1}, but Basalt works with {2}. Download that one with the button below.

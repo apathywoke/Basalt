@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SteamLibrary
+import WindowsEngine
 
 /// Ожидаемый FPS. Требования игр берёт со страниц магазина Steam и хранит у себя, чтобы не спрашивать дважды.
 @MainActor @Observable
@@ -24,7 +25,7 @@ final class SpeedStore {
     /// Описания меняются редко.
     private static let lifetime: TimeInterval = 120 * 86_400
 
-    init(file: URL = .applicationSupportDirectory.appending(path: "Basalt/requirements.json"), pause: Duration = .seconds(1.6)) {
+    init(file: URL = EngineHome.standard.appending(path: "requirements.json"), pause: Duration = .seconds(1.6)) {
         (self.file, self.pause) = (file, pause)
         if let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([Int: Requirements].self, from: data) {
             saved = stored

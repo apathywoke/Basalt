@@ -47,10 +47,18 @@ Basalt не проверен Apple, поэтому macOS один раз его 
 scripts/build-app.sh
 ```
 
-Нужен Swift 6.2. Приложение появится в `build/`.
+Нужен Swift 6.2. Приложение появится в `build/`. Своя сборка сама не обновляется: для этого нужен ключ подписи автора.
+
+## Выпуск новой версии
+
+1. Поменяй `VERSION`, напиши новости в `Notes/<версия>.txt` (`[en]`, `[ru]`, `[de]`) и сохрани в `main`.
+2. `scripts/check-updates.sh` прогонит пробное обновление на копиях.
+3. `scripts/release.sh` соберёт, подпишет и обновит `appcast.xml`. `scripts/release.sh publish` ещё и выложит на GitHub, но сначала спросит.
+
+В самый первый раз `scripts/make-key.sh` создаёт ключ подписи. Закрытая часть остаётся в твоей Связке ключей. Сделай копию: без неё никого обновить не получится.
 
 ---
 
-Основано на [Wine](https://www.winehq.org), [сборках Gcenx для macOS](https://github.com/Gcenx/macOS_Wine_builds) и [DXMT](https://github.com/3Shain/dxmt). Не связано с Valve, Apple и Microsoft.
+Основано на [Wine](https://www.winehq.org), [сборках Gcenx для macOS](https://github.com/Gcenx/macOS_Wine_builds) и [DXMT](https://github.com/3Shain/dxmt). Обновления ставит [Sparkle](https://sparkle-project.org). Не связано с Valve, Apple и Microsoft.
 
 Лицензия [GPL-3.0](LICENSE). Папка `Engine` под [LGPL-2.1 или новее](Engine/LICENSE), подробности в [пояснении](Engine/NOTICE.md).

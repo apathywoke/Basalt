@@ -1,0 +1,9 @@
+[en]
+- Basalt now updates itself: one button downloads and installs the new version
+- The version and update check are in Settings, under Account and language
+[ru]
+- Basalt теперь обновляется сам: одна кнопка скачивает и ставит новую версию
+- Версия и проверка обновлений есть в настройках, раздел «Аккаунт и язык»
+[de]
+- Basalt aktualisiert sich jetzt selbst: Ein Knopf lädt und installiert die neue Version
+- Version und Update-Prüfung stehen in den Einstellungen unter „Konto und Sprache“

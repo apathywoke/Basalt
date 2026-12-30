@@ -17,16 +17,18 @@ public struct DownloadProgress: Equatable, Sendable {
 }
 
 /// Скорость за последние секунды: без скачков от каждого пакета, но и без памяти о давно прошедшем.
-struct SpeedMeter {
+public struct SpeedMeter {
+    public init() {}
+
     private var samples: [(time: TimeInterval, bytes: Int64)] = []
     private let window: TimeInterval = 8
     /// Пока новый файл только начался, показываем прежнюю скорость, чтобы цифры не мигали.
     private(set) var last: Double?
 
     /// Докачка начинается не с нуля. Уже лежащее на диске скоростью не считаем.
-    mutating func restart() { samples = [] }
+    public mutating func restart() { samples = [] }
 
-    mutating func add(_ bytes: Int64, at time: TimeInterval) -> Double? {
+    public mutating func add(_ bytes: Int64, at time: TimeInterval) -> Double? {
         samples.append((time, bytes))
         while samples.count > 2, time - samples[1].time >= window { samples.removeFirst() }
         guard let first = samples.first, time - first.time >= 1 else { return last }
