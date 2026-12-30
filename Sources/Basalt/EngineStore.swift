@@ -567,6 +567,7 @@ final class EngineStore {
 
     /// Steam закрылся, например человек закрыл окно входа. Ждать, что он вот-вот откроется, больше незачем.
     func steamClosed() {
+        if perform == nil, control.status().isRunning { return }
         (steamStarted, waiting, starting) = (nil, nil, nil)
         if launch?.isNative == false, launch?.stage == .steam { launch = nil }
         update(status: perform == nil ? control.status() : WindowsSteam.Status(), installs: installs, folders: folders, sizes: sizes)

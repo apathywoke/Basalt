@@ -9,6 +9,7 @@ import SteamLibrary
 //   enginecheck steam                         открыть и закрыть Steam движка
 //   enginecheck install <папка> <библиотеки>  полная установка с нуля в указанную папку
 //   enginecheck cycle <папка> <библиотеки>    поставить, удалить, поставить снова и удалить; рядом нужна копия загрузок <папка>-downloads
+setvbuf(stdout, nil, _IOLBF, 0)
 let arguments = CommandLine.arguments.dropFirst()
 var failures = 0
 @MainActor func check(_ name: String, _ passed: Bool) {
@@ -24,6 +25,11 @@ case "unit":
     let log = URL.temporaryDirectory.appending(path: "basalt-bootstrap-\(UUID().uuidString).txt")
     try "a\n[t] Update complete, launching Steam...\n[t] Shutdown\n".write(to: log, atomically: true, encoding: .utf8)
     check("Steam закрылся после обновления", WindowsSteam.closedAfterUpdate(log, since: .distantPast))
+    let reopened = "[t] Update complete, launching Steam...\n[t] Shutdown\n[t] Startup - updater built\n[t] a\n[t] b\n[t] c\n"
+    try reopened.write(to: log, atomically: true, encoding: .utf8)
+    check("Steam открыл себя сам после обновления", WindowsSteam.closedAfterUpdate(log, since: .distantPast))
+    try (reopened + "[t] Shutdown\n").write(to: log, atomically: true, encoding: .utf8)
+    check("а потом его закрыл человек", !WindowsSteam.closedAfterUpdate(log, since: .distantPast))
     check("старый журнал не считается", !WindowsSteam.closedAfterUpdate(log, since: .distantFuture))
     try "[t] Verification complete\n[t] Shutdown\n".write(to: log, atomically: true, encoding: .utf8)
     check("обычное закрытие не перезапускает", !WindowsSteam.closedAfterUpdate(log, since: .distantPast))
@@ -282,6 +288,25 @@ case "install":
         }
         check("движок установлен", home.isReady)
     } catch { check("установка: \(error.localizedDescription)", false) }
+case "first":
+    // Первый запуск целиком: загрузка, установка, настоящий Steam до окна входа и его закрытие. Окно Steam ненадолго появится.
+    let list = Array(arguments)
+    guard list.count == 3 else { exit(2) }
+    let home = EngineHome(root: URL(filePath: list[1])), steam = WindowsSteam(home: home), start = Date()
+    func time() -> String { "\(Int(-start.timeIntervalSinceNow)) с" }
+    try await EngineInstaller(home: home, support: URL(filePath: list[2])).install { _, _ in }
+    check("скачан и поставлен с нуля, \(time())", home.isReady && steam.load().count > 0)
+    steam.showWindow(isRunning: false)
+    let page = home.steam.appending(path: "logs/steamui_login.txt")
+    func waits() -> Bool { (try? String(contentsOf: page, encoding: .utf8))?.contains("WaitingForCredentials") == true }
+    for _ in 0..<200 where !waits() { try await Task.sleep(for: .seconds(1)) }
+    let copies = steam.commands().filter { $0.1.lowercased().hasPrefix("c:\\program files (x86)\\steam\\steam.exe") }.count
+    check("Steam дошёл до окна входа, \(time()), копий: \(copies)", copies == 1 && waits() && steam.status().isRunning && !steam.status().hasSavedLogin)
+    try await Task.sleep(for: .seconds(8))
+    print("       занимает", steam.load().memory / 1_000_000, "МБ, процессов", steam.load().count)
+    await steam.quitCompletely()
+    try await Task.sleep(for: .seconds(2))
+    check("Steam закрыт вместе со всеми процессами, \(time())", steam.load().count == 0 && !steam.status().isRunning)
 case "leftovers":
     // Настоящие процессы Windows в отдельной папке: что остаётся после игры и что закрывается.
     let list = Array(arguments)

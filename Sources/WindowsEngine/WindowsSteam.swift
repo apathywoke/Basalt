@@ -116,7 +116,7 @@ public struct WindowsSteam: Sendable {
 
     /// Запускает Steam. После обновления клиент закрывается сам, тогда запускаем его снова.
     public func start(_ arguments: [String] = []) {
-        let home = home, onFailure = onFailure, onClose = onClose
+        let home = home, onFailure = onFailure, onClose = onClose, steam = self
         Task.detached {
             var arguments = arguments
             for _ in 0..<5 {
@@ -128,7 +128,7 @@ public struct WindowsSteam: Sendable {
                     FileManager.default.createFile(atPath: log.path, contents: nil)
                     process.standardError = (try? FileHandle(forWritingTo: log)) ?? FileHandle.nullDevice
                 }
-                let started = Date()
+                var started = Date()
                 Journal.shared.note("Steam", "запускаю \(arguments.joined(separator: " "))")
                 do {
                     let code = try await process.finish(within: 60 * 60 * 24 * 7)
@@ -138,16 +138,34 @@ public struct WindowsSteam: Sendable {
                     onFailure?(error)
                     return
                 }
-                guard Self.closedAfterUpdate(home.steam.appending(path: "logs/bootstrap_log.txt"), since: started) else { onClose?(); return }
+                let page = home.steam.appending(path: "logs/bootstrap_log.txt")
+                // После обновления Steam обычно открывает себя сам. Запусти мы его в ту же секунду, работали бы сразу два,
+                // и окно входа не появилось бы. Поэтому сначала ждём его, а запускаем, только если он не вернулся.
+                while Self.closedAfterUpdate(page, since: started), await steam.comesBack(within: 15) {
+                    Journal.shared.note("Steam", "обновился и открылся сам")
+                    started = Date()
+                    while steam.status().isRunning { try? await Task.sleep(for: .seconds(2)) }
+                }
+                guard Self.closedAfterUpdate(page, since: started) else { onClose?(); return }
                 arguments = arguments.filter { !$0.hasPrefix("-silent") }
             }
         }
     }
 
+    private func comesBack(within seconds: Int) async -> Bool {
+        for _ in 0..<seconds * 2 {
+            if status().isRunning { return true }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return false
+    }
+
     static func closedAfterUpdate(_ log: URL, since: Date) -> Bool {
         guard let changed = (try? FileManager.default.attributesOfItem(atPath: log.path))?[.modificationDate] as? Date, changed > since,
               let text = try? String(contentsOf: log, encoding: .utf8) else { return false }
-        return text.split(whereSeparator: \.isNewline).suffix(3).contains { $0.contains("Update complete, launching Steam") }
+        // Обновлённый Steam может успеть записать своё, поэтому смотрим не на последние строки, а закрывался ли он после обновления ещё раз.
+        guard let update = text.range(of: "Update complete, launching Steam", options: .backwards) else { return false }
+        return text[update.upperBound...].components(separatedBy: "] Shutdown").count <= 2
     }
 
     public func play(_ id: Int, isRunning: Bool) {
