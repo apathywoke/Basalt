@@ -2084,5 +2084,33 @@ Falls das Fenster fehlt oder schwarz ist
 Открыть заново
 Reopen
 Neu öffnen
+
+Steam работает
+Steam is running
+Steam läuft
+
+Закроются и все процессы Windows
+Closes all Windows processes too
+Schließt auch alle Windows-Prozesse
+
+Закрываю Steam
+Closing Steam
+Steam wird geschlossen
+
+Закрыть Steam
+Close Steam
+Steam schließen
+
+Занимает {1} памяти
+Uses {1} of memory
+Belegt {1} Arbeitsspeicher
+
+Наигрался? Закрой его, чтобы не нагружал Mac
+Done playing? Close it to free up your Mac
+Fertig gespielt? Schließ es, um den Mac zu entlasten
+
+Сейчас идёт игра. Закрыть его можно после неё.
+A game is running. You can close Steam after it.
+Gerade läuft ein Spiel. Danach kannst du Steam schließen.
 """#
 }

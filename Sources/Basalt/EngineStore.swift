@@ -69,6 +69,9 @@ final class EngineStore {
     private var removalAsked = Date.distantPast
     /// Сколько места занимают Steam и его игры.
     private(set) var weight: EngineHome.Weight?
+    /// Сколько памяти занимают Steam и службы Windows.
+    private(set) var load: Int64?
+    private(set) var isClosingSteam = false
     /// Steam от Basalt сейчас удаляется.
     private(set) var isRemovingSteam = false
     /// Steam удалили, а игры оставили.
@@ -186,6 +189,7 @@ final class EngineStore {
             // Игра, закрывшаяся за несколько секунд, скорее всего не запустилась.
             if now.timeIntervalSince(ended.since) < 20 { closedEarly = folders.first { $0.value.lowercased() == ended.folder }?.key }
             running = nil
+            cleanUp(after: DateInterval(start: ended.since - 60, end: max(now, ended.since)))
             if let launched, launched.id == closedEarly { launch = Launch(game: launched, stage: .closedEarly) }
         }
         // Пока Steam открывается, ждём дольше: он может обновляться или просить войти.
@@ -474,11 +478,28 @@ final class EngineStore {
         }
     }
 
-    func quitSteam() {
-        if let perform { return perform(.quitSteam) }
+    /// Steam остаётся открытым, а то, что игра забыла закрыть, завершаем. Даём ей несколько секунд сделать это самой.
+    private func cleanUp(after game: DateInterval) {
+        guard perform == nil else { return }
         let control = control
         Task {
-            await control.quit()
+            try? await Task.sleep(for: .seconds(10))
+            guard steam.runningFolder == nil, starting == nil else { return }
+            let count = await control.clean(after: game)
+            if count > 0 { Journal.shared.note("игра", "после неё остались процессы: \(count), завершены") }
+        }
+    }
+
+    /// Steam и все службы Windows. Игра при этом не должна идти.
+    func quitSteam() {
+        guard steam.runningFolder == nil, !isClosingSteam else { return }
+        if let perform { return perform(.quitSteam) }
+        isClosingSteam = true
+        let control = control
+        Task {
+            Journal.shared.note("Steam", "закрываем вместе со службами Windows")
+            await control.quitCompletely()
+            (isClosingSteam, steamStarted, waiting, load) = (false, nil, nil, nil)
             await refresh()
         }
     }
@@ -590,6 +611,13 @@ final class EngineStore {
         return result
     }
 
+    func measureLoad() async {
+        guard perform == nil, phase == .ready else { return }
+        let control = control
+        let now = await Task.detached(priority: .utility) { control.load() }.value
+        load = now.count > 0 ? now.memory : nil
+    }
+
     func measure() async {
         let home = home
         weight = await Task.detached(priority: .utility) { home.weigh() }.value
@@ -599,6 +627,7 @@ final class EngineStore {
     func preview(_ phase: Phase) { self.phase = phase }
     func preview(_ state: DirectX12State) { directX12 = state }
     func preview(_ launch: Launch?) { self.launch = launch }
+    func preview(load: Int64?, isClosing: Bool = false) { (self.load, isClosingSteam) = (load, isClosing) }
     func preview(weight: EngineHome.Weight?, keepsGames: Bool = false, isRemoving: Bool = false) { (self.weight, self.keepsGames, isRemovingSteam) = (weight, keepsGames, isRemoving) }
     func preview(unity: Set<Int>) { unityGames = unity }
     #endif

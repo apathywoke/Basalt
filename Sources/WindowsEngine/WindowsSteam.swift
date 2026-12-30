@@ -27,6 +27,7 @@ public struct WindowsSteam: Sendable {
         for (pid, command) in commands() {
             let lower = command.lowercased()
             if lower.contains("\\steam\\steam.exe") { status.isRunning = true }
+            if Self.isHelper(command) { continue }
             if let range = lower.range(of: "\\steamapps\\common\\") {
                 status.runningFolder = lower[range.upperBound...].split(separator: "\\").first.map(String.init)
             } else if status.runningFolder == nil, Self.isRelative(lower) {
@@ -54,7 +55,7 @@ public struct WindowsSteam: Sendable {
     }
 
     /// Команды процессов, запущенных именно нашим Wine. Чужие копии Wine сюда не попадают.
-    private func commands() -> [(pid_t, String)] {
+    func commands() -> [(pid_t, String)] {
         let prefix = home.engine.path
         var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))

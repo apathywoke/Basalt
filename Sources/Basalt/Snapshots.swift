@@ -493,6 +493,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 waiting.isRunning = true
                 await shot("reopen" + tail, nobody, .ready, waiting)
                 await shot("done" + tail, ready, .ready, signedIn())
+                engine.preview(load: 1_130_000_000)
                 await shot("connected" + tail, ready, .ready, signedIn(), guided: false)
                 await shot("narrow" + tail, nobody, loading, out, size: NSSize(width: 960, height: 620))
             }
@@ -513,6 +514,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 await shoot("remove-\(language.rawValue)", folder, ready, preferences, asks, size: NSSize(width: 1100, height: 760))
             }
             preferences.language = .russian
+            engine.preview(load: 1_130_000_000, isClosing: true)
+            await shot("closing", ready, .ready, signedIn(), guided: false)
+            engine.preview(load: nil)
             engine.preview(weight: .init(program: 1_300_000_000, games: 7_300_000_000), isRemoving: true)
             await shot("removing", ready, .ready, signedIn(), guided: false)
             engine.preview(weight: .init(program: 0, games: 7_300_000_000), keepsGames: true)
@@ -1101,6 +1105,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.update(status: signedIn(), installs: [:], folders: [:])
             navigator.show(.stores)
             try? await Task.sleep(for: .milliseconds(500))
+            asked = []
+            await click(window, x: 1040, y: 381)
+            check("«Закрыть Steam» закрывает Steam", asked == [.quitSteam])
             asked = []
             await click(window, x: 1066, y: 334)
             check("«Удалить» сначала спрашивает", navigator.isRemovingStore && asked.isEmpty)

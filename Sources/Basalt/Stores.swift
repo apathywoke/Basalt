@@ -136,6 +136,13 @@ struct StoresView: View {
         .scrollIndicators(.never)
         .animation(.smooth(duration: 0.4), value: setup?.step)
         .task(id: [engine.phase == .ready || engine.keepsGames, isPageShown]) { if isPageShown, engine.phase == .ready || engine.keepsGames { await engine.measure() } }
+        // Память меняется на глазах, но считать её нужно, только пока смотрят.
+        .task(id: isPageShown) {
+            while isPageShown, !Task.isCancelled {
+                await engine.measureLoad()
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
         // Итог посмотрели и ушли: в следующий раз тут обычная карточка.
         .onChange(of: isPageShown) { _, isShown in if !isShown, setup != nil, setup?.step == nil { navigator.isSettingUp = false } }
     }
@@ -273,6 +280,7 @@ private struct SetupJourney: View {
                     // Вошёл не туда или передумал: Steam уже стоит, и убрать его больше неоткуда.
                     HStack(spacing: 14) {
                         Button(tr("Удалить Steam")) { navigator.isRemovingStore = true }.buttonStyle(QuietButton(height: 28)).disabled(!engine.canRemoveSteam)
+                        if engine.steam.isRunning { CloseSteamButton(height: 28) }
                         Link(tr("Нет аккаунта?"), destination: URL(string: "https://store.steampowered.com/join")!).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
                     }
                 }
@@ -368,8 +376,7 @@ private struct SteamCard: View {
         if engine.phase == .ready {
             Line(tr("Игры для Windows"), [steamText, engine.weight.map { tr("Занимает \($0.total.shortSizeText) вместе с играми") }].compactMap(\.self).joined(separator: ". ")) {
                 Button { engine.showFolder() } label: { Image(systemName: "folder") }.buttonStyle(QuietButton()).help(tr("Показать в Finder")).accessibilityLabel(tr("Показать в Finder"))
-                if engine.steam.isRunning { Button(tr("Закрыть")) { engine.quitSteam() }.buttonStyle(QuietButton()) }
-                Button(tr("Открыть")) { engine.showSteam(preferences.values) }.buttonStyle(QuietButton())
+                Button(tr("Открыть")) { engine.showSteam(preferences.values) }.buttonStyle(QuietButton()).disabled(engine.isClosingSteam)
                 Button(tr("Удалить")) { navigator.isRemovingStore = true }.buttonStyle(QuietButton()).disabled(!engine.canRemoveSteam)
                     .help(engine.isPlaying ? tr("Сначала закрой игру") : "")
             }
@@ -379,6 +386,13 @@ private struct SteamCard: View {
             }
             sizeNote
             keptGames
+        }
+        if engine.steam.isRunning || engine.isClosingSteam {
+            Line(engine.isClosingSteam ? tr("Закрываю Steam") : tr("Steam работает"),
+                 engine.isClosingSteam ? tr("Обычно это занимает до минуты.") : engine.isPlaying ? tr("Сейчас идёт игра. Закрыть его можно после неё.")
+                    : [engine.load.map { tr("Занимает \($0.shortSizeText) памяти") }, tr("Наигрался? Закрой его, чтобы не нагружал Mac")].compactMap(\.self).joined(separator: ". ")) {
+                CloseSteamButton()
+            }
         }
         if store.hasMacSteam {
             Line(tr("Игры для Mac"), tr("Их запускает обычный Steam, он уже есть на этом Mac.")) {
@@ -398,6 +412,18 @@ private struct SteamCard: View {
         if engine.steam.runningFolder != nil { return tr("Идёт игра") }
         if !engine.steam.isRunning { return tr("Steam закрыт и откроется сам вместе с игрой") }
         return engine.steam.isSignedIn ? tr("Steam открыт") : tr("Запущен, нужно войти")
+    }
+}
+
+/// Закрывает Steam и всё, что работало вместе с ним.
+private struct CloseSteamButton: View {
+    var height: CGFloat = 36
+    @Environment(EngineStore.self) private var engine
+
+    var body: some View {
+        Button { engine.quitSteam() } label: { Label(tr("Закрыть Steam"), systemImage: "power") }
+            .buttonStyle(QuietButton(height: height)).disabled(engine.isPlaying || engine.isClosingSteam)
+            .help(engine.isPlaying ? tr("Сначала закрой игру") : tr("Закроются и все процессы Windows"))
     }
 }
 

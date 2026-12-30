@@ -96,6 +96,11 @@ case "unit":
     try fill()
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
     let wasReady = own.isReady, weight = own.weigh()
+    let common = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\"
+    check("остатки игры отличаются от Steam и служб Windows", WindowsSteam.belongsToGame(common + "Crash Bandicoot\\CrashBandicoot.exe -x") && WindowsSteam.belongsToGame("C:\\Launcher.exe") && WindowsSteam.belongsToGame("cof.exe -game cryoffear")
+        && !["C:\\Program Files (x86)\\Steam\\steam.exe -silent", "C:\\Program Files (x86)\\Steam\\bin\\cef\\cef.win64\\steamwebhelper.exe --x", "C:\\Program Files (x86)\\Common Files\\Steam\\steamservice.exe", "C:\\windows\\system32\\explorer.exe /desktop",
+             "/Users/x/Basalt/Engine/wine/bin/wineserver", common + "Steamworks Shared\\_CommonRedist\\vcredist.exe"].contains(where: WindowsSteam.belongsToGame))
+    check("игра с «Crash» в названии остаётся игрой", !WindowsSteam.isHelper(common + "Crash Bandicoot\\CrashBandicoot.exe") && WindowsSteam.isHelper(common + "INSIDE\\UnityCrashHandler64.exe --attach 1"))
     let registry = own.bottle.appending(path: "user.reg"), kept = "WINE REGISTRY Version 2\n\n[Software\\\\Run] 1\n\"Другая\"=\"C:\\\\a.exe\"\n"
     try (kept + "\"Steam\"=\"\\\"C:\\\\Program Files (x86)\\\\Steam\\\\steam.exe\\\" -silent\"\n\n[Software\\\\Valve] 2\n\"Steam\"=\"x\"\n").write(to: registry, atomically: true, encoding: .utf8)
     own.dropAutostart()
@@ -277,6 +282,38 @@ case "install":
         }
         check("движок установлен", home.isReady)
     } catch { check("установка: \(error.localizedDescription)", false) }
+case "leftovers":
+    // Настоящие процессы Windows в отдельной папке: что остаётся после игры и что закрывается.
+    let list = Array(arguments)
+    guard list.count == 3 else { exit(2) }
+    let home = EngineHome(root: URL(filePath: list[1])), steam = WindowsSteam(home: home), start = Date()
+    try await EngineInstaller(home: home, support: URL(filePath: list[2])).install { _, _ in }
+    // Вместо игры и Steam копии «Блокнота»: он работает, пока не закроют.
+    let notepad = home.drive.appending(path: "windows/system32/notepad.exe"), games = home.gameFolder("Проба")
+    let real = home.steam.appending(path: "steam.exe")
+    try FileManager.default.createDirectory(at: games, withIntermediateDirectories: true)
+    for file in [games.appending(path: "game.exe"), games.appending(path: "UnityCrashHandler64.exe"), home.drive.appending(path: "Launcher.exe"), real] {
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.copyItem(at: notepad, to: file)
+    }
+    func open(_ path: String) async throws {
+        try home.makeProcess([path]).run()
+        for _ in 0..<40 where !steam.commands().contains(where: { $0.1.lowercased().hasPrefix(path.lowercased()) }) { try await Task.sleep(for: .milliseconds(500)) }
+    }
+    try await open("C:\\Program Files (x86)\\Steam\\steam.exe")
+    try await Task.sleep(for: .seconds(2))
+    let from = Date()
+    for path in ["C:\\Launcher.exe", "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Проба\\UnityCrashHandler64.exe", "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Проба\\game.exe"] { try await open(path) }
+    check("игра видна", steam.status().isRunning && steam.status().runningFolder == "проба")
+    for (pid, command) in steam.commands() where command.lowercased().contains("game.exe") { kill(pid, SIGKILL) }
+    try await Task.sleep(for: .seconds(2))
+    check("сборщик сбоев за игру не считается", steam.status().runningFolder == nil && steam.leftovers(of: DateInterval(start: from - 1, end: Date())).count == 2)
+    let removed = await steam.clean(after: DateInterval(start: from - 1, end: Date())), after = steam.load()
+    check("остатки игры закрыты: \(removed), Steam и службы работают: \(after.count), \(after.memory / 1_000_000) МБ", removed == 2 && steam.status().isRunning && steam.leftovers(of: DateInterval(start: from - 1, end: Date())).isEmpty && after.count > 3)
+    // «Блокнот» просьбу Steam закрыться не поймёт, поэтому закрываем сразу службы.
+    await home.stop()
+    try await Task.sleep(for: .seconds(1))
+    check("после закрытия Steam процессов Windows нет: \(steam.load().count), всего \(Int(-start.timeIntervalSinceNow)) с", steam.load().count == 0)
 case "cycle":
     // Поставить, удалить без игр, поставить снова, удалить всё. Настоящий Wine, но в отдельной папке.
     let list = Array(arguments)
