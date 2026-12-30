@@ -61,4 +61,13 @@ try "версия с чужой подписью отвергнута" 0.8 "ОШ
 rm "$work/site/appcast.xml"
 BASALT_VERSION=0.8 BASALT_APP="$work/same/Basalt.app" BASALT_KEY_FILE="$work/real.key" scripts/release.sh >/dev/null 2>&1
 try "если новой версии нет, ничего не меняется" 0.8 "новой версии нет"
+
+# Скачанную программу macOS запускает из временной папки. Там обновиться нельзя, и сказать надо об этом, а не об интернете.
+pkill -f "$work/live/Basalt.app" 2>/dev/null || true; rm -rf "$data"; away="$work/AppTranslocation/1/d/Basalt.app"; ditto "$work/old/Basalt.app" "$away"
+defaults delete app.basalt.updatetest >/dev/null 2>&1 || true
+open -n -g --env BASALT_UPDATE_TEST=1 "$away"
+for i in $(seq 20); do sleep 1; grep -q "не из «Программ»" "$data/Logs/basalt.log" 2>/dev/null && break; done; sleep 2
+if grep -q "не из «Программ»" "$data/Logs/basalt.log" && ! grep -q "ОШИБ" "$data/Logs/basalt.log"; then echo "OK     из временной папки просит перенести в «Программы»"
+else echo "ОШИБКА временная папка"; tail -5 "$data/Logs/basalt.log"; failed=1; fi
+pkill -f "$away" || true
 exit $failed

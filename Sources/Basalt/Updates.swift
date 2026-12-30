@@ -26,7 +26,7 @@ struct Release: Equatable {
 @MainActor @Observable
 final class Updates: NSObject {
     enum State: Equatable {
-        case idle, checking, upToDate, found(Release), downloading(DownloadProgress), unpacking, ready, installing, failed(String)
+        case idle, needsMoving, checking, upToDate, found(Release), downloading(DownloadProgress), unpacking, ready, installing, failed(String)
     }
 
     static let shared = Updates()
@@ -55,7 +55,7 @@ final class Updates: NSObject {
     var isAvailable: Bool { updater != nil }
 
     /// Скачанную программу macOS до переноса в «Программы» запускает из временной папки. Заменить её там нельзя.
-    nonisolated static func isTemporary(_ path: String) -> Bool { path.contains("/AppTranslocation/") }
+    nonisolated static func isTemporary(_ path: String) -> Bool { path.contains("/AppTranslocation/") || path.hasPrefix("/Volumes/") }
     var needsMoving: Bool { Self.isTemporary(Bundle.main.bundlePath) }
 
     func start(checks: Bool) {
@@ -68,6 +68,15 @@ final class Updates: NSObject {
             updater.automaticallyDownloadsUpdates = false
             try updater.start()
             self.updater = updater
+            // Из временной папки Sparkle даже не проверяет, есть ли новая версия. Говорим об этом один раз, дальше только
+            // в настройках.
+            if needsMoving {
+                Journal.shared.warn("обновление", "программа запущена не из «Программ», обновляться не сможет")
+                if checks, !UserDefaults.standard.bool(forKey: Self.toldKey) {
+                    UserDefaults.standard.set(true, forKey: Self.toldKey)
+                    (state, isHidden) = (.needsMoving, false)
+                }
+            }
             #if DEBUG
             // Проба обновлений (scripts/check-updates.sh): нажимать кнопки некому.
             if ProcessInfo.processInfo.environment["BASALT_UPDATE_TEST"] != nil { check() }
@@ -75,9 +84,12 @@ final class Updates: NSObject {
         } catch { Journal.shared.fail("обновление", "не работает", error) }
     }
 
+    private static let toldKey = "toldToMove"
+
     func setChecks(_ isOn: Bool) { updater?.automaticallyChecksForUpdates = isOn }
 
     func check() {
+        if needsMoving { return (state, isHidden) = (.needsMoving, false) }
         guard let updater, updater.canCheckForUpdates else { return }
         (isAsked, isHidden) = (true, false)
         updater.checkForUpdates()
@@ -154,13 +166,20 @@ extension Updates: SPUUserDriver {
         acknowledgement()
     }
 
-    private static func explain(_ error: Error) -> String {
-        let plain = error as NSError
-        let codes = [plain.code, (plain.userInfo[NSUnderlyingErrorKey] as? NSError)?.code ?? 0]
-        if codes.contains(where: { $0 == Int(SUError.signatureError.rawValue) || $0 == Int(SUError.validationError.rawValue) }) {
-            return tr("Файл обновления не прошёл проверку подписи, поэтому Basalt его не поставил. Попробуй позже.")
+    /// Называем настоящую причину. Про интернет говорим, только если дело в нём.
+    nonisolated static func explain(_ error: Error) -> String {
+        var chain: [NSError] = [], next: NSError? = error as NSError
+        while let one = next, chain.count < 5 {
+            chain.append(one)
+            next = one.userInfo[NSUnderlyingErrorKey] as? NSError
         }
-        return tr("Проверь интернет и попробуй ещё раз. Basalt продолжает работать как раньше.")
+        func has(_ codes: SUError...) -> Bool { chain.contains { one in one.domain == SUSparkleErrorDomain && codes.contains { Int($0.rawValue) == one.code } } }
+        if has(.runningTranslocated, .runningFromDiskImageError) { return tr("Перенеси Basalt в папку «Программы» и открой оттуда: здесь macOS не даст его заменить.") }
+        if has(.signatureError, .validationError) { return tr("Файл обновления не прошёл проверку подписи, поэтому Basalt его не поставил. Попробуй позже.") }
+        if chain.contains(where: { $0.domain == NSURLErrorDomain }) || has(.downloadError, .appcastError) {
+            return tr("Проверь интернет и попробуй ещё раз. Basalt продолжает работать как раньше.")
+        }
+        return tr("Обновиться не вышло. Попробуй позже или скачай новую версию со страницы на GitHub.")
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {

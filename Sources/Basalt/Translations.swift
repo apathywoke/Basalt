@@ -649,6 +649,10 @@ Favoriten
 Favorites and hidden games stay
 Favoriten und ausgeblendete Spiele bleiben
 
+Иначе он не сможет обновляться. Закрой Basalt, перетащи его из папки, куда скачал, в «Программы» и открой уже оттуда. Игры и настройки сохранятся.
+Otherwise it can't update. Close Basalt, drag it from the folder you downloaded it to into Applications, and open it from there. Your games and settings stay.
+Sonst kann es sich nicht aktualisieren. Schließ Basalt, zieh es aus dem Download-Ordner in „Programme“ und öffne es von dort. Spiele und Einstellungen bleiben erhalten.
+
 Как в системе
 Same as system
 Wie im System
@@ -929,6 +933,10 @@ Aktualisieren
 Refresh library
 Bibliothek aktualisieren
 
+Обновиться не вышло. Попробуй позже или скачай новую версию со страницы на GitHub.
+The update did not work. Try again later or download the new version from the GitHub page.
+Das Update hat nicht geklappt. Versuch es später noch mal oder lade die neue Version von der GitHub-Seite.
+
 Обновление готово
 The update is ready
 Das Update ist bereit
@@ -1096,6 +1104,14 @@ Starte den Mac neu und versuch es noch mal. Wenn das nicht hilft, erstell in den
 Перезапустить
 Restart
 Neu starten
+
+Перенеси Basalt в «Программы»
+Move Basalt to Applications
+Verschiebe Basalt in „Programme“
+
+Перенеси Basalt в папку «Программы» и открой оттуда: здесь macOS не даст его заменить.
+Move Basalt to the Applications folder and open it from there: macOS won't let it be replaced here.
+Verschiebe Basalt in den Ordner „Programme“ und öffne es von dort: Hier lässt macOS es nicht ersetzen.
 
 Плотно
 Tight
@@ -1436,10 +1452,6 @@ Die Anforderungen des Spiels werden im Steam-Shop abgerufen.
 Сначала закрой игру
 Close the game first
 Beende zuerst das Spiel
-
-Сначала перенеси Basalt в папку «Программы» и открой оттуда: здесь macOS не даст его заменить.
-First move Basalt to the Applications folder and open it there: macOS won't let it be replaced here.
-Verschiebe Basalt zuerst in den Ordner „Programme“ und öffne es dort: Hier lässt macOS es nicht ersetzen.
 
 Соберёт журнал в один файл без личных данных. Отправляешь его ты сам
 Puts the log into one file without personal data. You send it yourself

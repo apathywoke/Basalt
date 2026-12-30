@@ -27,12 +27,20 @@ struct UpdateBanner: View {
     private func isWorthShowing(_ state: Updates.State) -> Bool {
         switch state {
         case .idle, .checking, .upToDate, .failed: false
-        case .found, .downloading, .unpacking, .ready, .installing: true
+        case .needsMoving, .found, .downloading, .unpacking, .ready, .installing: true
         }
     }
 
     @ViewBuilder private func content(_ updates: Updates) -> some View {
         switch updates.state {
+        case .needsMoving:
+            VStack(alignment: .leading, spacing: 14) {
+                heading(tr("Перенеси Basalt в «Программы»"), tr("Иначе он не сможет обновляться. Закрой Basalt, перетащи его из папки, куда скачал, в «Программы» и открой уже оттуда. Игры и настройки сохранятся."))
+                HStack(spacing: 12) {
+                    Button(tr("Открыть «Программы»")) { NSWorkspace.shared.open(URL(filePath: "/Applications")) }.buttonStyle(PrimaryButton())
+                    Button(tr("Позже")) { updates.close() }.buttonStyle(QuietButton(height: 44))
+                }
+            }
         case .found(let release): found(release, updates)
         case .downloading(let progress):
             DownloadPanel(title: tr("Скачиваю обновление"), progress: progress.total > 0 ? progress : nil) { updates.cancelDownload() }
@@ -74,16 +82,8 @@ struct UpdateBanner: View {
                     }
                 }
             }
-            if updates.needsMoving {
-                Text(tr("Сначала перенеси Basalt в папку «Программы» и открой оттуда: здесь macOS не даст его заменить."))
-                    .font(.system(size: 13)).foregroundStyle(.yellow).fixedSize(horizontal: false, vertical: true)
-            }
             HStack(spacing: 12) {
-                if updates.needsMoving {
-                    Button(tr("Открыть «Программы»")) { NSWorkspace.shared.open(URL(filePath: "/Applications")) }.buttonStyle(PrimaryButton())
-                } else {
-                    Button(tr("Обновить")) { updates.install() }.buttonStyle(PrimaryButton())
-                }
+                Button(tr("Обновить")) { updates.install() }.buttonStyle(PrimaryButton())
                 Button(tr("Позже")) { updates.later() }.buttonStyle(QuietButton(height: 44))
             }
         }
@@ -118,7 +118,7 @@ struct AboutPanel: View {
 
     private func canCheck(_ state: Updates.State) -> Bool {
         switch state {
-        case .idle, .upToDate, .failed: true
+        case .idle, .needsMoving, .upToDate, .failed: true
         default: false
         }
     }
@@ -126,7 +126,8 @@ struct AboutPanel: View {
     private func status(_ updates: Updates) -> String {
         guard updates.isAvailable else { return tr("Эта сборка обновляется только вручную") }
         return switch updates.state {
-        case .idle: tr("Обновления приходят с GitHub")
+        case .needsMoving: tr("Перенеси Basalt в папку «Программы» и открой оттуда: здесь macOS не даст его заменить.")
+        case .idle: updates.needsMoving ? tr("Перенеси Basalt в папку «Программы» и открой оттуда: здесь macOS не даст его заменить.") : tr("Обновления приходят с GitHub")
         case .checking: tr("Проверяю")
         case .upToDate: tr("У тебя последняя версия")
         case .found(let release): tr("Вышла версия \(release.version)")

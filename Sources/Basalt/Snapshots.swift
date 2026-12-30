@@ -157,6 +157,10 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         let text = "\n[en]\n- One\n- Two\n[ru]\n- Раз\n"
         check("новости на своём языке", Release.notes(in: text, language: "ru") == ["Раз"] && Release.notes(in: text, language: "de") == ["One", "Two"])
         check("программа из временной папки не обновляется", Updates.isTemporary("/private/var/folders/x/AppTranslocation/1/d/Basalt.app") && !Updates.isTemporary("/Applications/Basalt.app"))
+        func said(_ domain: String, _ code: Int, under: NSError? = nil) -> String { Updates.explain(NSError(domain: domain, code: code, userInfo: under.map { [NSUnderlyingErrorKey: $0] } ?? [:])) }
+        check("про интернет говорим, только если дело в нём", said("SUSparkleErrorDomain", 1005).contains("«Программы»") && said("SUSparkleErrorDomain", 3001).contains("подписи")
+            && said("SUSparkleErrorDomain", 4005, under: NSError(domain: "SUSparkleErrorDomain", code: 1003)).contains("«Программы»")
+            && said("SUSparkleErrorDomain", 2001, under: URLError(.notConnectedToInternet) as NSError).contains("интернет") && !said("SUSparkleErrorDomain", 4005).contains("интернет"))
         check("сборка без ключа обновлений не предлагает", !Updates.shared.isAvailable)
         Updates.shared.preview(.found(Release(version: "0.3", notes: [], size: 1)))
         Updates.shared.later()
@@ -770,7 +774,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             await shoot("page-no-mac-steam", folder, alone, preferences, single)
             // Обновление: плашка на каждом шаге и раздел в настройках.
             let next = Release(version: "0.3", notes: ["Поддержка Epic Games", "Игры со своим окном запуска узнаются сразу", "Исправлено зависание роликов"], size: 5_400_000)
-            for (name, state) in [("found", Updates.State.found(next)), ("loading", .downloading(DownloadProgress(received: 2_300_000, total: 5_400_000, speed: 1_800_000))),
+            for (name, state) in [("moving", Updates.State.needsMoving), ("found", .found(next)), ("loading", .downloading(DownloadProgress(received: 2_300_000, total: 5_400_000, speed: 1_800_000))),
                                   ("ready", .ready), ("installing", .installing)] {
                 Updates.shared.preview(state)
                 await shoot("update-\(name)", folder, store, preferences, Navigator())
