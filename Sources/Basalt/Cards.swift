@@ -252,19 +252,21 @@ struct GameMenu: ViewModifier {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
+            .draggable(GameDrag.text(game)) {
+                Artwork(url: game.cover, pixels: 240) { Color(white: 0.2) }.frame(width: 70, height: 105).clipShape(.rect(cornerRadius: 8, style: .continuous))
+            }
             .contextMenu {
-                if isReady { Button(tr("Играть")) { engine.play(game, games: store.games, settings: preferences.values) } }
+                if Play.isReady(game, store, engine) { Button(tr("Играть")) { Play.start(game, store, engine, preferences.values) } }
                 Button(tr("Открыть")) { navigator.open(game) }
                 Button(preferences.favorites.contains(game.id) ? tr("Убрать из избранного") : tr("В избранное")) {
                     preferences.toggleFavorite(game.id)
                 }
+                Menu(tr("В папку")) { FolderMenu(game: game) }
                 Divider()
                 Button(tr("Скрыть из библиотеки")) { preferences.hiddenGames.insert(game.id) }
                 if store.copy(of: game, engine) != nil { Button(tr("Удалить с диска…"), role: .destructive) { navigator.removing = game } }
             }
     }
-
-    private var isReady: Bool { !store.runsNatively(game, engine) && engine.state(of: game) == .ready }
 
     private var label: String {
         let size = store.size(of: game, engine)?.shortSizeText
@@ -299,6 +301,8 @@ struct CoverCard: View {
 /// Широкая карточка с фоном игры. Ширину задаёт контейнер.
 struct WideCard: View {
     let game: Game
+    /// Подпись под названием вместо обычной справа.
+    var detail: String?
     @Environment(Preferences.self) private var preferences
     @Environment(Navigator.self) private var navigator
     @Environment(LibraryStore.self) private var store
@@ -306,7 +310,7 @@ struct WideCard: View {
     @State private var place = Place()
 
     var body: some View {
-        let copy = store.copy(of: game, engine), details = CardCaption.details(game, copy, store.size(of: game, engine), preferences.values)
+        let copy = store.copy(of: game, engine), details = detail ?? CardCaption.details(game, copy, store.size(of: game, engine), preferences.values)
         Button { navigator.open(game, from: place.frame) } label: {
             HoloCard(game: game, place: place, onHover: { if $0 { navigator.highlight(game) } }) {
                 Color.clear
@@ -319,9 +323,12 @@ struct WideCard: View {
                     }
                     .overlay(alignment: .bottomLeading) {
                         HStack(alignment: .bottom) {
-                            Text(game.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(game.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                                if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).lineLimit(1) }
+                            }
                             Spacer()
-                            if !details.isEmpty {
+                            if detail == nil, !details.isEmpty {
                                 Text(details).font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).fixedSize()
                             }
                         }

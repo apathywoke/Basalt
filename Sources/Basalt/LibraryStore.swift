@@ -4,16 +4,14 @@ import SteamLibrary
 import WindowsEngine
 
 enum LibraryFilter: String, Codable, Hashable, CaseIterable {
-    case all, downloaded, favorites, played, mac, windows
+    case all, downloaded, favorites, played
 
     var title: String {
         switch self {
         case .all: tr("Все игры")
         case .downloaded: tr("Скачанные")
         case .favorites: tr("Избранное")
-        case .played: tr("Уже играл")
-        case .mac: tr("Есть для Mac")
-        case .windows: tr("Для Windows")
+        case .played: tr("История")
         }
     }
 
@@ -23,8 +21,6 @@ enum LibraryFilter: String, Codable, Hashable, CaseIterable {
         case .downloaded: "internaldrive"
         case .favorites: "heart"
         case .played: "clock"
-        case .mac: "apple.logo"
-        case .windows: "macwindow"
         }
     }
 
@@ -34,9 +30,55 @@ enum LibraryFilter: String, Codable, Hashable, CaseIterable {
         case .downloaded: installed.contains(game.id)
         case .favorites: favorites.contains(game.id)
         case .played: game.wasPlayed
+        }
+    }
+}
+
+/// Кнопки над списком: одни и те же для библиотеки, избранного и папок.
+enum PlatformFilter: CaseIterable {
+    case all, mac, windows
+
+    var title: String {
+        switch self {
+        case .all: tr("Все")
+        case .mac: "Mac"
+        case .windows: "Windows"
+        }
+    }
+
+    func includes(_ game: Game) -> Bool {
+        switch self {
+        case .all: true
         case .mac: game.platform == .mac
         case .windows: game.platform != .mac
         }
+    }
+}
+
+/// История по дням: недавнее подробно, старое по месяцам.
+struct HistoryDay: Identifiable, Equatable {
+    let id: String
+    var games: [Game]
+
+    static func split(_ games: [Game], now: Date = Date()) -> [HistoryDay] {
+        var days: [HistoryDay] = []
+        for game in games.sorted(by: { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }) {
+            let title = title(game.lastPlayed, now)
+            if days.last?.id == title { days[days.count - 1].games.append(game) } else { days.append(HistoryDay(id: title, games: [game])) }
+        }
+        return days
+    }
+
+    private static func title(_ date: Date?, _ now: Date) -> String {
+        guard let date else { return tr("Когда-то давно") }
+        let calendar = Calendar.current, days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days <= 0 { return tr("Сегодня") }
+        if days == 1 { return tr("Вчера") }
+        if days < 7 { return tr("На этой неделе") }
+        let month = DateFormatter()
+        month.locale = Translator.shared.locale
+        month.setLocalizedDateFormatFromTemplate("LLLLyyyy")
+        return month.string(from: date).firstUppercased
     }
 }
 
@@ -295,7 +337,7 @@ final class LibraryStore {
         case .favorites: return visible(.favorites, sort: settings.sort, settings: settings)
         case .mostPlayed: return visible(.played, sort: .playtime, settings: settings)
         case .macUnplayed:
-            return visible(.mac, sort: .name, settings: settings)
+            return visible(.all, platform: .mac, sort: .name, settings: settings)
                 .filter { !$0.wasPlayed && $0.cover != nil }
                 .sorted { ($0.releaseDate ?? .distantPast) > ($1.releaseDate ?? .distantPast) }
         }
@@ -310,10 +352,11 @@ final class LibraryStore {
         games.count { isShown($0, in: filter, settings, installed) }
     }
 
-    func visible(_ filter: LibraryFilter, sort: LibrarySort, search: String = "", settings: Settings, installed: Set<Int> = []) -> [Game] {
+    func visible(_ filter: LibraryFilter, folder: Folder? = nil, platform: PlatformFilter = .all, sort: LibrarySort, search: String = "", settings: Settings, installed: Set<Int> = []) -> [Game] {
         let query = search.trimmingCharacters(in: .whitespaces)
+        let own = folder.map { Set($0.games) }
         let found = games.filter {
-            isShown($0, in: filter, settings, installed) && (query.isEmpty || $0.name.localizedStandardContains(query))
+            isShown($0, in: filter, settings, installed) && platform.includes($0) && own?.contains($0.id) != false && (query.isEmpty || $0.name.localizedStandardContains(query))
         }
         let byName: (Game, Game) -> Bool = { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return switch sort {

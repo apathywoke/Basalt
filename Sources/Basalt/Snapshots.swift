@@ -363,6 +363,115 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         history.latest = nil
     }
 
+    /// Папки, кнопки Mac и Windows, история по дням, быстрый поиск.
+    private static func checkFolders(_ window: NSWindow, _ store: LibraryStore, _ preferences: Preferences, _ navigator: Navigator, _ game: Game, _ check: (String, Bool) -> Void) async {
+        func pause() async { try? await Task.sleep(for: .milliseconds(600)) }
+        let all = store.visible(.all, sort: .name, settings: preferences.values)
+        let mac = store.visible(.all, platform: .mac, sort: .name, settings: preferences.values), windows = store.visible(.all, platform: .windows, sort: .name, settings: preferences.values)
+        check("Mac и Windows вместе дают всю библиотеку", !mac.isEmpty && !windows.isEmpty && mac.count + windows.count == all.count)
+
+        let played = store.visible(.played, sort: .name, settings: preferences.values), days = HistoryDay.split(played)
+        let order = days.flatMap(\.games).map { $0.lastPlayed ?? .distantPast }
+        check("история идёт от последней игры к первой", order.count == played.count && order == order.sorted(by: >) && Set(days.map(\.id)).count == days.count)
+
+        let settings = preferences.values
+        let folder = Folder(name: "Проверка", symbol: "moon", games: [game.id])
+        preferences.save(folder)
+        await pause()
+        await click(window, x: 115, y: 390)
+        check("папка открывается из меню", navigator.screen == .folder(folder.id))
+        check("в папке только её игры", store.visible(.all, folder: folder, sort: .name, settings: preferences.values).map(\.id) == [game.id])
+        await click(window, x: 60, y: 352)
+        await pause()
+        check("раздел «Папки» сворачивается", !preferences.showsFolderList)
+        await click(window, x: 60, y: 352)
+        await pause()
+        check("и раскрывается обратно", preferences.showsFolderList)
+        await click(window, x: 208, y: 352)
+        await pause()
+        check("плюс создаёт папку", navigator.folder?.isNew == true)
+        navigator.folder = nil
+        preferences.remove(folder)
+        navigator.forget(.folder(folder.id))
+        await pause()
+        check("после удаления папки открыты все игры", navigator.screen == .library(.all) && navigator.game == nil)
+        preferences.showsFolders = false
+        preferences.hiddenFilters = [.played]
+        await pause()
+        await click(window, x: 115, y: 300)
+        check("историю и папки можно убрать из меню", navigator.screen == .library(.all))
+        preferences.values = settings
+
+        let sample = all.first { $0.name.lowercased().hasPrefix("dota") }
+        if let sample {
+            check("поиск находит по началу", QuickMatch.find("dot", in: all, installed: []).first?.id == sample.id)
+            check("поиск понимает забытую раскладку", QuickMatch.find("вщеф", in: all, installed: []).first?.id == sample.id)
+        }
+        check("поиск понимает первые буквы слов", QuickMatch.score("Resident Evil Village", QuickMatch.variants("rev")) == 2 && QuickMatch.score("Resident Evil Village", QuickMatch.variants("zzz")) == nil)
+        check("пустой поиск показывает недавние", QuickMatch.find("", in: all, installed: []).map(\.id) == Array(store.visible(.played, sort: .recent, settings: preferences.values).prefix(7)).map(\.id))
+        navigator.isSearching = true
+        await pause()
+        await click(window, x: 100, y: 700)
+        check("щелчок мимо закрывает поиск", !navigator.isSearching)
+        navigator.isSearching = true
+        await pause()
+        store.openURL = { _ in true }
+        let first = QuickMatch.find("", in: all, installed: store.installed(engine)).first
+        let starts = first.map { Play.isReady($0, store, engine) } ?? false
+        await click(window, x: 640, y: 206)
+        await pause()
+        check("поиск выбирает игру", !navigator.isSearching && (starts || navigator.game?.id == first?.id))
+        navigator.show(.home)
+        await pause()
+    }
+
+    static var checksMenu: URL? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: "--menu"), index + 1 < arguments.count else { return nil }
+        return URL(filePath: arguments[index + 1])
+    }
+
+    /// Меню с папками, страница папки, история и поиск на трёх языках.
+    static func runMenu(into folder: URL) {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let store = LibraryStore(), preferences = freshPreferences()
+            store.findAccounts()
+            guard let account = store.candidates.first else { exit(1) }
+            await store.connect(account)
+            engine.perform = { _ in }
+            engine.preview(.ready)
+            engine.update(status: signedIn(), installs: [48000: .installed], folders: [48000: "Limbo"], sizes: [48000: 103_683_209])
+            preferences.tilt = 0
+            let games = store.visible(.all, sort: .playtime, settings: preferences.values).map(\.id)
+            let horror = Folder(name: "Хорроры", symbol: "moon", games: Array(games.prefix(9))), empty = Folder(name: "С друзьями", symbol: "person.2")
+            preferences.folders = [horror, empty]
+            preferences.favorites = Set(games.prefix(3))
+            for language in [AppLanguage.russian, .english, .german] {
+                preferences.language = language
+                let screens: [(String, (Navigator) -> Void)] = [
+                    ("home", { _ in }), ("all", { $0.show(.library(.all)) }), ("history", { $0.show(.library(.played)) }), ("folder", { $0.show(.folder(horror.id)) }),
+                    ("empty", { $0.show(.folder(empty.id)) }), ("editor", { $0.show(.library(.all)); $0.folder = FolderDraft(folder: horror, isNew: false) }),
+                    ("search", { $0.isSearching = true }), ("page", { if let game = store.games.first(where: { $0.id == 48000 }) { $0.open(game) } }),
+                ]
+                for (name, prepare) in screens {
+                    let navigator = Navigator()
+                    prepare(navigator)
+                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 1100, height: 760))
+                }
+            }
+            preferences.language = .russian
+            preferences.isSidebarCompact = true
+            let compact = Navigator()
+            compact.show(.folder(horror.id))
+            await shoot("compact", folder, store, preferences, compact, size: NSSize(width: 1100, height: 760))
+            exit(0)
+        }
+        app.run()
+    }
+
     private static func checkLook(_ check: (String, Bool) -> Void) {
         var settings = Settings()
         settings.cornerRadius = 15.87
@@ -425,13 +534,27 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         old.theme = .plum
         old.customAccent = RGB(0.1, 0.2, 0.3)
         old.homeSections = [.mostPlayed, .recent]
-        old.hiddenFilters = [.windows]
+        old.hiddenFilters = [.played]
+        let horror = Folder(name: "Хорроры", symbol: "moon", games: [570])
+        old.save(horror)
         old.toggleFavorite(570)
         check("настройки сохраняются", Preferences(defaults: defaults).values == old.values)
         defaults.set(Data(#"{"theme":"нет такой","accent":"rose","tilt":7}"#.utf8), forKey: "settings")
         let partial = Preferences(defaults: defaults)
         check("испорченное значение не стирает остальные", partial.theme == .basalt && partial.accent == .rose && partial.tilt == 7)
+        defaults.set(Data(#"{"hiddenFilters":["windows","mac","played"],"tilt":7}"#.utf8), forKey: "settings")
+        let menu = Preferences(defaults: defaults)
+        check("старые разделы Mac и Windows не ломают меню", menu.hiddenFilters == [.played] && menu.tilt == 7 && menu.showsFolders)
+        check("история по умолчанию в меню и на главной", !Settings().hiddenFilters.contains(.played) && Settings().homeSections.contains(.recent))
+        old.add(10, to: horror.id); old.add(10, to: horror.id); old.toggle(570, in: horror.id)
+        check("игра в папке не повторяется", old.folder(horror.id)?.games == [10])
+        let second = Folder(name: "Вторая")
+        old.save(second); old.move(second, by: -1); old.move(second, by: -1)
+        check("папки меняются местами", old.folders.map(\.id) == [second.id, horror.id])
+        old.remove(second)
+        check("папка удаляется", old.folders.map(\.id) == [horror.id])
         old.reset()
+        check("сброс оставляет папки", old.folders.map(\.id) == [horror.id])
         check("сброс оставляет избранное и скрытые", old.theme == .basalt && old.favorites == [570] && old.hiddenGames == [10, 20] && old.language == .german)
         check("язык системы", AppLanguage.system.resolved(preferred: ["uk-DE", "de-DE", "en-US"]) == .german && AppLanguage.system.resolved(preferred: ["fr-FR"]) == .english)
         if let icon = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?.tiffRepresentation {
@@ -528,9 +651,8 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
             engine.perform = nil
             let rows: [(String, CGFloat, Screen)] = [
-                ("Все игры", 174, .library(.all)), ("Скачанные", 216, .library(.downloaded)), ("Избранное", 258, .library(.favorites)), ("Уже играл", 300, .library(.played)),
-                ("Есть для Mac", 342, .library(.mac)),
-                ("Для Windows", 384, .library(.windows)), ("Настройки", 731, .settings), ("Главная", 132, .home),
+                ("Все игры", 174, .library(.all)), ("Скачанные", 216, .library(.downloaded)), ("Избранное", 258, .library(.favorites)), ("История", 300, .library(.played)),
+                ("Настройки", 731, .settings), ("Главная", 132, .home),
             ]
             for (title, y, screen) in rows {
                 await click(window, x: 115, y: y)
@@ -542,6 +664,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 await click(window, x: 115, y: y)
                 check("панель при открытой игре: \(title)", navigator.screen == screen && navigator.game == nil)
             }
+            await checkFolders(window, store, preferences, navigator, game, check)
             var opened: [String] = []
             store.openURL = { opened.append($0.absoluteString); return true }
             navigator.open(game)
@@ -586,7 +709,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 engine.update(status: signedIn(), installs: [304430: .installed], folders: [304430: "INSIDE"], sizes: [304430: 4_700_000_000])
                 try? await Task.sleep(for: .milliseconds(300))
                 let before = actions.count
-                await click(window, x: 681, y: 462)
+                await click(window, x: 738, y: 462)
                 check("корзина на странице сначала спрашивает", navigator.removing == windowsGame && actions.count == before)
                 try? await Task.sleep(for: .milliseconds(400))
                 await click(window, x: 685, y: 466)

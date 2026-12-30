@@ -227,6 +227,7 @@ private struct HomeSettings: View {
                             set: { if $0 { preferences.hiddenFilters.remove(filter) } else { preferences.hiddenFilters.insert(filter) } }
                         ))
                     }
+                    CheckChip(tr("Папки"), $preferences.values.showsFolders)
                     CheckChip(tr("Число игр"), $preferences.values.showsCounts)
                 }
             }

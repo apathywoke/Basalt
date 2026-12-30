@@ -88,6 +88,9 @@ struct GameView: View {
         .buttonStyle(RoundButton())
         .help(isFavorite ? tr("Убрать из избранного") : tr("В избранное"))
         .accessibilityLabel(isFavorite ? tr("Убрать из избранного") : tr("В избранное"))
+        Menu { FolderMenu(game: game) } label: { Image(systemName: "folder.badge.plus") }
+            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(RoundButton()).fixedSize()
+            .help(tr("В папку")).accessibilityLabel(tr("В папку"))
         if copy != nil {
             Button { navigator.removing = game } label: { Image(systemName: "trash") }
                 .buttonStyle(RoundButton())

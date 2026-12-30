@@ -429,10 +429,6 @@ Engine-Installation fehlgeschlagen
 Engine installed
 Engine installiert
 
-Для Windows
-For Windows
-Für Windows
-
 Для знатоков
 For experts
 Für Kenner
@@ -464,10 +460,6 @@ Wenn Steam eine Anmeldung oder ein Update verlangt, schau in sein Fenster.
 Если что-то не работает
 If something doesn't work
 Wenn etwas nicht funktioniert
-
-Есть для Mac
-Available for Mac
-Für Mac
 
 Есть для Mac, но ты ещё не играл
 On Mac, not played yet
@@ -1617,10 +1609,6 @@ Wird gelöscht
 Surprise me
 Überrasch mich
 
-Уже играл
-Played
-Bereits gespielt
-
 Уже нашлось игр: {1}. Остальные появятся сами.
 Games found so far: {1}. The rest will appear by themselves.
 Bisher gefundene Spiele: {1}. Der Rest erscheint von selbst.
@@ -1784,5 +1772,125 @@ Kräftig
 Яркость
 Brightness
 Helligkeit
+
+В папке пока пусто
+This folder is empty
+Dieser Ordner ist noch leer
+
+Быстрый поиск
+Quick Search
+Schnellsuche
+
+В папку
+Add to Folder
+In Ordner
+
+Во что сыграем?
+What shall we play?
+Was spielen wir?
+
+Все
+All
+Alle
+
+Вся история
+Full history
+Ganzer Verlauf
+
+Вчера
+Yesterday
+Gestern
+
+Выбрать игры
+Choose games
+Spiele auswählen
+
+Здесь будут игры, в которые ты играл, последние сверху.
+Games you have played will show up here, latest first.
+Hier erscheinen Spiele, die du gespielt hast, die letzten zuerst.
+
+Игр: {1}
+Games: {1}
+Spiele: {1}
+
+Игры в папке
+Games in this folder
+Spiele im Ordner
+
+Игры останутся в библиотеке
+The games stay in your library
+Die Spiele bleiben in deiner Bibliothek
+
+Изменить
+Edit
+Bearbeiten
+
+Изменить папку
+Edit folder
+Ordner bearbeiten
+
+Изменить папку…
+Edit Folder…
+Ordner bearbeiten…
+
+История
+History
+Verlauf
+
+Когда-то давно
+A long time ago
+Vor langer Zeit
+
+На этой неделе
+This week
+Diese Woche
+
+Новая папка
+New folder
+Neuer Ordner
+
+Новая папка…
+New Folder…
+Neuer Ordner…
+
+Опустить ниже
+Move Down
+Nach unten
+
+Папки
+Folders
+Ordner
+
+Перетащи обложку на папку в меню слева или выбери игры списком.
+Drag a cover onto the folder in the sidebar or pick games from a list.
+Zieh ein Cover auf den Ordner in der Seitenleiste oder wähle Spiele aus einer Liste.
+
+Поднять выше
+Move Up
+Nach oben
+
+Сегодня
+Today
+Heute
+
+Сохранить
+Save
+Speichern
+
+Точно удалить?
+Delete for sure?
+Wirklich löschen?
+
+Удалить папку
+Delete folder
+Ordner löschen
+
+сыграно {1} ч
+{1} h played
+{1} Std. gespielt
+
+↩ играть или открыть · ⌘↩ страница игры
+↩ play or open · ⌘↩ game page
+↩ spielen oder öffnen · ⌘↩ Spielseite
 """#
 }

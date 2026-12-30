@@ -159,7 +159,7 @@ enum HomeSection: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .recent: tr("Недавние")
+        case .recent: tr("История")
         case .favorites: tr("Избранное")
         case .mostPlayed: tr("Больше всего часов")
         case .macUnplayed: tr("Есть для Mac, но ты ещё не играл")
@@ -326,6 +326,10 @@ struct Settings: Codable, Equatable {
     var isSidebarCompact = false
     var showsCounts = true
     var hiddenFilters: Set<LibraryFilter> = []
+    var folders: [Folder] = []
+    /// Раздел «Папки» в меню слева и раскрыт ли он.
+    var showsFolders = true
+    var showsFolderList = true
 
     var sort: LibrarySort = .recent
     var hidesCoverless = false
@@ -371,7 +375,10 @@ struct Settings: Codable, Equatable {
         guard let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let base = try? JSONEncoder().encode(Settings()),
               var merged = try? JSONSerialization.jsonObject(with: base) as? [String: Any] else { return nil }
-        for (key, value) in saved {
+        // Mac и Windows были разделами меню, а стали кнопками над списком.
+        let filters = (saved["hiddenFilters"] as? [String])?.filter { LibraryFilter(rawValue: $0) != nil }
+        for (key, stored) in saved {
+            let value = key == "hiddenFilters" ? filters ?? stored : stored
             // Одно испорченное значение не должно стереть остальные.
             var attempt = merged
             attempt[key] = value
@@ -486,7 +493,7 @@ final class Preferences {
     /// Возвращает вид к исходному. Избранное и скрытые игры не трогает.
     func reset() {
         var fresh = Settings()
-        (fresh.favorites, fresh.hiddenGames, fresh.plainMathGames, fresh.gameSpeed, fresh.directX12Games, fresh.language, fresh.keepsJournal, fresh.checksUpdates) = (values.favorites, values.hiddenGames, values.plainMathGames, values.gameSpeed, values.directX12Games, values.language, values.keepsJournal, values.checksUpdates)
+        (fresh.favorites, fresh.hiddenGames, fresh.plainMathGames, fresh.gameSpeed, fresh.directX12Games, fresh.language, fresh.keepsJournal, fresh.checksUpdates, fresh.folders) = (values.favorites, values.hiddenGames, values.plainMathGames, values.gameSpeed, values.directX12Games, values.language, values.keepsJournal, values.checksUpdates, values.folders)
         removeWallpaper()
         values = fresh
     }

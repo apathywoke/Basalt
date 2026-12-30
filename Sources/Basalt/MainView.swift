@@ -5,6 +5,7 @@ import SwiftUI
 enum Screen: Hashable {
     case home
     case library(LibraryFilter)
+    case folder(UUID)
     case settings
 }
 
@@ -19,9 +20,13 @@ final class Navigator {
     var isSigningOut = false
     /// Скачанный у Apple образ: открыта лицензия, после неё начнётся установка.
     var license: URL?
-    var hasDialog: Bool { options != nil || removing != nil || isSigningOut || license != nil }
+    var hasDialog: Bool { folder != nil || isSearching || options != nil || removing != nil || isSigningOut || license != nil }
     /// Игра, для которой открыты настройки.
     var options: Game?
+    /// Папка, которую создают или меняют.
+    var folder: FolderDraft?
+    /// Открыт быстрый поиск.
+    var isSearching = false
     /// Карточка, из которой открыли страницу, и сама область страницы. Обе в координатах окна.
     @ObservationIgnored private var origin: CGRect?
     @ObservationIgnored let page = Place()
@@ -56,7 +61,7 @@ final class Navigator {
         // Страница возвращается в карточку, только если под ней тот же экран.
         if game == nil || stop.game != nil || stop.screen != screen { origin = stop.game != nil && stop.screen == screen ? stop.origin : nil }
         if let game = stop.game { highlighted = game }
-        if closingDialogs { (removing, options, license, isSigningOut) = (nil, nil, nil, false) }
+        if closingDialogs { (removing, options, license, folder, isSigningOut, isSearching) = (nil, nil, nil, nil, false, false) }
         (screen, game) = (stop.screen, stop.game)
     }
 
@@ -73,6 +78,14 @@ final class Navigator {
     func restart(at screen: Screen) {
         show(screen)
         (past, future) = ([], [])
+    }
+
+    /// Папку удалили: возвращаться на её страницу некуда.
+    func forget(_ gone: Screen) {
+        settle()
+        past.removeAll { $0.screen == gone }
+        future.removeAll { $0.screen == gone }
+        if screen == gone { (origin, game, screen) = (nil, nil, .library(.all)) }
     }
 
     func open(_ game: Game, from place: CGRect? = nil) {
@@ -226,6 +239,7 @@ struct MainView: View {
                         switch screen {
                         case .home: HomeView()
                         case .library(let filter): LibraryView(filter: filter)
+                        case .folder(let id): LibraryView(filter: .all, folderID: id)
                         case .settings: SettingsView()
                         }
                     }
@@ -269,6 +283,8 @@ struct MainView: View {
                 if let game = navigator.removing { RemovalDialog(game: game).transition(.opacity) }
                 if navigator.isSigningOut { SignOutDialog().transition(.opacity) }
                 if let file = navigator.license { LicenseDialog(file: file).transition(.opacity) }
+                if let draft = navigator.folder { FolderEditor(draft: draft).id(draft.folder.id).transition(.opacity) }
+                if navigator.isSearching { QuickSearch().transition(.opacity) }
             }
             // Окно, закрытое посреди появления, может остаться невидимым и ловить нажатия.
             .allowsHitTesting(navigator.hasDialog)
@@ -277,6 +293,8 @@ struct MainView: View {
         .animation(.easeOut(duration: 0.18), value: navigator.options)
         .animation(.easeOut(duration: 0.18), value: navigator.isSigningOut)
         .animation(.easeOut(duration: 0.18), value: navigator.license)
+        .animation(.easeOut(duration: 0.18), value: navigator.folder)
+        .animation(.easeOut(duration: 0.12), value: navigator.isSearching)
         .overlay {
             ZStack { if let launch = engine.launch { LaunchView(launch: launch).tinted(by: launch.game).id(launch.game.id).transition(.opacity) } }
                 .allowsHitTesting(engine.launch != nil)
@@ -335,12 +353,19 @@ struct Sidebar: View {
             .padding(.leading, 6)
             .padding(.bottom, 20)
 
-            SidebarRow(screen: .home, title: tr("Главная"), symbol: "house")
-            ForEach(LibraryFilter.allCases.filter { !preferences.hiddenFilters.contains($0) }, id: \.self) { filter in
-                SidebarRow(screen: .library(filter), title: filter.title, symbol: filter.symbol,
-                           count: preferences.showsCounts ? store.count(filter, settings: preferences.values, installed: installed) : nil)
+            // Папок может быть сколько угодно, а настройки и аккаунт должны остаться внизу.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    SidebarRow(screen: .home, title: tr("Главная"), symbol: "house")
+                    ForEach(LibraryFilter.allCases.filter { !preferences.hiddenFilters.contains($0) }, id: \.self) { filter in
+                        SidebarRow(screen: .library(filter), title: filter.title, symbol: filter.symbol,
+                                   count: preferences.showsCounts ? store.count(filter, settings: preferences.values, installed: installed) : nil)
+                    }
+                    if preferences.showsFolders { FolderSection(isCompact: isCompact) }
+                }
             }
-            Spacer()
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
             SidebarRow(screen: .settings, title: tr("Настройки"), symbol: "gearshape")
             AccountRow(isCompact: isCompact)
         }

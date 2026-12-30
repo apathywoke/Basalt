@@ -99,7 +99,8 @@ def main():
             continue
         found = []
         # Журнал читает разработчик, поэтому его строки не переводим: это вызовы Journal и строки с пометкой «// журнал».
-        lines = [l for l in open(path).read().split("\n") if "Journal.shared" not in l and not l.rstrip().endswith("// журнал")]
+        # «// не текст»: русские буквы, которых никто не видит, например раскладка клавиатуры.
+        lines = [l for l in open(path).read().split("\n") if "Journal.shared" not in l and not l.rstrip().endswith(("// журнал", "// не текст"))]
         code("\n".join(lines), found, False)
         for plain, wrapped in found:
             used.add(plain)

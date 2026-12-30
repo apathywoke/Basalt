@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Preferences.self) private var preferences
+    @Environment(Navigator.self) private var navigator
 
     var body: some View {
         let settings = preferences.values
@@ -20,9 +21,13 @@ struct HomeView: View {
                 ForEach(settings.homeSections, id: \.self) { section in
                     let games = store.games(for: section, settings: settings).prefix(14)
                     if !games.isEmpty {
-                        row(section.title) {
+                        row(section.title, isHistory: section == .recent) {
                             ForEach(games) { game in
-                                if section == .recent || settings.cardShape == .wide {
+                                if section == .recent {
+                                    // В истории важнее, когда играли, чем сколько игра весит.
+                                    WideCard(game: game, detail: [game.lastPlayed?.relativeText, game.playtimeText].compactMap(\.self).joined(separator: " · "))
+                                        .frame(width: max(settings.cardWidth * 1.9, 270))
+                                } else if settings.cardShape == .wide {
                                     WideCard(game: game).frame(width: max(settings.cardWidth * 1.9, 270))
                                 } else {
                                     CoverCard(game: game).frame(width: settings.cardWidth)
@@ -38,9 +43,22 @@ struct HomeView: View {
         .scrollIndicators(.never)
     }
 
-    private func row(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    private func row(_ title: String, isHistory: Bool, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 20, weight: .bold)).padding(.horizontal, 32).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(title).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
+                if isHistory {
+                    Button { navigator.show(.library(.played)) } label: {
+                        HStack(spacing: 4) {
+                            Text(tr("Вся история"))
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                        }
+                        .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.65)).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 32)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: preferences.spacing) { content() }
                     .padding(.horizontal, 32)
@@ -108,31 +126,44 @@ struct CollectingNote: View {
 
 struct LibraryView: View {
     let filter: LibraryFilter
+    /// Страница папки. Список тот же, а сверху коллаж.
+    var folderID: UUID?
     @Environment(LibraryStore.self) private var store
     @Environment(EngineStore.self) private var engine
     @Environment(Preferences.self) private var preferences
+    @Environment(Navigator.self) private var navigator
     @State private var search = ""
+    @State private var platform = PlatformFilter.all
     @FocusState private var isSearching: Bool
     @Environment(\.isPageShown) private var isPageShown
 
     var body: some View {
-        let games = store.visible(filter, sort: preferences.sort, search: search, settings: preferences.values, installed: store.installed(engine))
+        let folder = folderID.flatMap(preferences.folder)
+        let everything = store.visible(filter, folder: folder ?? folderID.map { _ in Folder() }, sort: preferences.sort, search: search, settings: preferences.values, installed: store.installed(engine))
+        let macCount = everything.count { PlatformFilter.mac.includes($0) }, isMixed = macCount > 0 && macCount < everything.count
+        // Остался один вид игр: кнопок нет, и отбирать нечего.
+        let games = isMixed ? everything.filter(platform.includes) : everything
         VStack(spacing: 0) {
+            if let folder { FolderBanner(folder: folder, games: everything) }
             HStack(spacing: 14) {
+                if folder == nil {
                 Text(filter.title).font(.system(size: 28, weight: .bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
                 if filter == .downloaded, !games.isEmpty {
                     let total = games.compactMap { store.copy(of: $0, engine)?.size }.reduce(0, +)
                     Text(total > 0 ? tr("Занимают \(total.shortSizeText)") : "").font(.system(size: 14)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
+                } else if isMixed { platforms(everything.count, macCount) }
                 Spacer()
                 searchField
-                sortMenu
+                // История всегда идёт по времени.
+                if filter != .played { sortMenu }
             }
             .padding(.horizontal, 32)
-            .padding(.top, 34)
+            .padding(.top, folder == nil ? 34 : 12)
             .padding(.bottom, 14)
             .background { Color.clear.contentShape(.rect).gesture(WindowDragGesture()) }
 
+            if folder == nil, isMixed { platforms(everything.count, macCount).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 32).padding(.bottom, 6) }
             ScrollView {
                 if store.isCollecting { CollectingNote().padding(.horizontal, 32) }
                 if let problem = store.problem {
@@ -142,16 +173,36 @@ struct LibraryView: View {
                         .padding(.horizontal, 32)
                 }
                 let width = preferences.cardShape == .wide ? max(preferences.cardWidth * 1.7, 240) : preferences.cardWidth
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width * 1.35), spacing: preferences.spacing)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width * 1.35), spacing: preferences.spacing)], alignment: .leading,
                           spacing: preferences.spacing + 6) {
-                    ForEach(games) { game in
-                        if preferences.cardShape == .wide { WideCard(game: game) } else { CoverCard(game: game) }
-                    }
+                    if filter == .played {
+                        ForEach(HistoryDay.split(games)) { day in
+                            Section { cards(day.games) } header: {
+                                Text(day.id).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).accessibilityAddTraits(.isHeader)
+                            }
+                        }
+                    } else { cards(games) }
                 }
                 .padding(.horizontal, 32)
                 .padding(.vertical, 20)
             }
             .overlay { if games.isEmpty { emptyState } }
+        }
+    }
+
+    private func cards(_ games: [Game]) -> some View {
+        ForEach(games) { game in
+            if preferences.cardShape == .wide { WideCard(game: game) } else { CoverCard(game: game) }
+        }
+    }
+
+    private func platforms(_ all: Int, _ mac: Int) -> some View {
+        HStack(spacing: 8) {
+            ForEach(PlatformFilter.allCases, id: \.self) { item in
+                let count = item == .all ? all : item == .mac ? mac : all - mac
+                Chip(title: "\(item.title)  \(count)", isSelected: platform == item) { platform = item }
+            }
         }
     }
 
@@ -191,7 +242,15 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if store.isLoading {
+        if let folderID, let folder = preferences.folder(folderID), search.isEmpty {
+            VStack(spacing: 14) {
+                Image(systemName: folder.symbol).font(.system(size: 40)).foregroundStyle(.white.opacity(0.5))
+                Text(tr("В папке пока пусто")).font(.system(size: 18, weight: .semibold))
+                Text(tr("Перетащи обложку на папку в меню слева или выбери игры списком.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
+                Button(tr("Выбрать игры")) { navigator.folder = FolderDraft(folder: folder, isNew: false) }.buttonStyle(PrimaryButton())
+            }
+            .frame(maxWidth: 380)
+        } else if store.isLoading {
             ProgressView(tr("Читаю библиотеку"))
         } else if !search.isEmpty {
             ContentUnavailableView(tr("Ничего не нашлось"), systemImage: "magnifyingglass", description: Text(tr("Проверь, как написано «\(search)».")))
@@ -205,6 +264,7 @@ struct LibraryView: View {
         switch filter {
         case .favorites: tr("Открой игру и нажми на сердце, чтобы она появилась здесь.")
         case .downloaded: tr("Здесь будут игры, которые ты установишь.")
+        case .played: tr("Здесь будут игры, в которые ты играл, последние сверху.")
         default: tr("Открой Steam, чтобы он обновил список игр.")
         }
     }

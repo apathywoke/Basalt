@@ -8,6 +8,7 @@ enum Launcher {
         if CommandLine.arguments.count > 1 { Journal.shared.move(to: .temporaryDirectory.appending(path: "basalt-check-logs")) }
         if Snapshots.checksClicks { return Snapshots.runClickChecks() }
         if let folder = Snapshots.checksLanguages { return Snapshots.runLanguages(into: folder) }
+        if let folder = Snapshots.checksMenu { return Snapshots.runMenu(into: folder) }
         if let folder = Snapshots.directX12Folder { return Snapshots.runDirectX12(into: folder) }
         if let folder = Snapshots.growFolder { return Snapshots.runGrow(into: folder) }
         if let folder = Snapshots.requestedFolder { return Snapshots.run(into: folder) }
@@ -45,6 +46,7 @@ struct BasaltApp: App {
             }
             CommandGroup(after: .toolbar) {
                 let isLocked = store.account == nil || navigator.hasDialog || engine.launch != nil
+                Button(tr("Быстрый поиск")) { navigator.isSearching = true }.keyboardShortcut("k").disabled(isLocked)
                 Button(tr("Назад")) { navigator.turn(.back) }.keyboardShortcut("[").disabled(isLocked || !navigator.canGoBack)
                 Button(tr("Вперёд")) { navigator.turn(.forward) }.keyboardShortcut("]").disabled(isLocked || !navigator.canGoForward)
                 Divider()
