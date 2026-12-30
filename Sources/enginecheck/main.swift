@@ -8,6 +8,7 @@ import SteamLibrary
 //   enginecheck status                        что сейчас с движком пользователя
 //   enginecheck steam                         открыть и закрыть Steam движка
 //   enginecheck install <папка> <библиотеки>  полная установка с нуля в указанную папку
+//   enginecheck cycle <папка> <библиотеки>    поставить, удалить, поставить снова и удалить; рядом нужна копия загрузок <папка>-downloads
 let arguments = CommandLine.arguments.dropFirst()
 var failures = 0
 @MainActor func check(_ name: String, _ passed: Bool) {
@@ -72,6 +73,32 @@ case "unit":
     check("сохранённый вход виден", diarySteam.hasSavedLogin)
     let forgot = diarySteam.forgetLogin(), left = try String(contentsOf: config, encoding: .utf8)
     check("после выхода входа нет, имя осталось", forgot && !diarySteam.hasSavedLogin && !FileManager.default.fileExists(atPath: key.path) && !FileManager.default.fileExists(atPath: cache.path) && left.contains("Имя") && !left.contains("\"1\"\n\t\t\"A") && left.components(separatedBy: "\"0\"").count == 3)
+    // Удаление Steam: сначала с играми на месте, потом целиком. Вместо Корзины своя папка.
+    let shelf = URL.temporaryDirectory.appending(path: "basalt-removal-\(UUID().uuidString)"), own = EngineHome(root: shelf.appending(path: "Basalt")), bin = shelf.appending(path: "Корзина")
+    func fill() throws {
+        for (file, text) in [(own.wine, "wine"), (own.steam.appending(path: "steam.exe"), "steam"), (own.steam.appending(path: "steamapps/common/Игра/save.dat"), "сохранение"),
+                             (own.downloads.appending(path: "wine/a.tar"), "a"), (own.root.appending(path: "played.json"), "[]"), (own.root.appending(path: "Bottles/Test/b"), "b")] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+        try own.markReady()
+    }
+    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: own.root.appending(path: path).path) }
+    try fill()
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    let wasReady = own.isReady, weight = own.weigh()
+    var binned: [String] = []
+    try own.remove(withGames: false) { binned.append($0.lastPathComponent) }
+    check("удаление Steam оставляет игры и сохранения", wasReady && weight.program > 0 && weight.games > 0 && !own.isReady && own.keepsGames && binned.isEmpty && !exists("Engine") && !exists("Downloads")
+        && exists("Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Игра/save.dat") && exists("played.json"))
+    try fill()
+    var refusedBin = false
+    do { try own.remove(withGames: true) { _ in throw CocoaError(.fileWriteNoPermission) } } catch { refusedBin = true }
+    check("Корзина отказала: Steam остаётся рабочим", refusedBin && own.isReady)
+    try own.remove(withGames: true) { try FileManager.default.moveItem(at: $0, to: bin.appending(path: $0.lastPathComponent)) }
+    check("игры уходят в Корзину, чужое не тронуто", !own.isReady && !own.keepsGames && !exists("Bottles/Steam") && !exists("Engine") && exists("Bottles/Test/b") && exists("played.json")
+        && FileManager.default.fileExists(atPath: bin.appending(path: "Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Игра/save.dat").path))
+    try? FileManager.default.removeItem(at: shelf)
     var meter = SpeedMeter()
     check("скорость сразу не показываем", meter.add(0, at: 0) == nil && meter.add(500_000, at: 0.5) == nil)
     check("скорость считается", meter.add(2_000_000, at: 2) == 1_000_000)
@@ -228,7 +255,34 @@ case "install":
         }
         check("движок установлен", home.isReady)
     } catch { check("установка: \(error.localizedDescription)", false) }
+case "cycle":
+    // Поставить, удалить без игр, поставить снова, удалить всё. Настоящий Wine, но в отдельной папке.
+    let list = Array(arguments)
+    guard list.count == 3 else { exit(2) }
+    let home = EngineHome(root: URL(filePath: list[1])), start = Date(), bin = URL(filePath: list[1] + "-bin")
+    let installer = EngineInstaller(home: home, support: URL(filePath: list[2]))
+    func time() -> String { String(format: "%.0f с", Date().timeIntervalSince(start)) }
+    do {
+        try await installer.install { _, _ in }
+        check("поставлен с нуля, \(time())", home.isReady)
+        let save = home.gameFolder("Проба").appending(path: "save.dat")
+        try FileManager.default.createDirectory(at: save.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "сохранение".write(to: save, atomically: true, encoding: .utf8)
+        await home.stop()
+        try home.remove(withGames: false)
+        check("удалён, игра на месте, \(time())", !home.isReady && home.keepsGames && FileManager.default.fileExists(atPath: save.path))
+        // Файлы загрузки удалились вместе с программой: в проверке берём их копию, а не качаем заново.
+        try FileManager.default.copyItem(at: URL(filePath: list[1] + "-downloads"), to: home.downloads)
+        try await installer.install { _, _ in }
+        check("поставлен снова, игра подхватилась, \(time())", home.isReady && FileManager.default.fileExists(atPath: save.path))
+        await home.stop()
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try home.remove(withGames: true) { try FileManager.default.moveItem(at: $0, to: bin.appending(path: $0.lastPathComponent)) }
+        check("удалён целиком, \(time())", !home.isReady && !home.keepsGames && !FileManager.default.fileExists(atPath: home.drive.path))
+        try await Task.sleep(for: .seconds(3))
+        check("Windows не вернул файлы обратно", !FileManager.default.fileExists(atPath: home.drive.path))
+    } catch { check("цикл: \(error)", false) }
 default:
-    print("enginecheck unit | status | install <папка> <библиотеки>")
+    print("enginecheck unit | status | cycle <папка> <библиотеки> | install <папка> <библиотеки>")
 }
 exit(failures == 0 ? 0 : 1)

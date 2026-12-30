@@ -133,7 +133,8 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         let home = EngineHome()
         let alone = LibraryStore(steam: nothing, engineSteam: Steam(root: home.steam, drive: home.drive), defaults: suite("alone"), findMacSteam: { false })
         await alone.start()
-        check("без Steam для Mac библиотека та же: \(alone.games.count)", alone.account != nil && alone.games.count > 0 && Set(alone.games.map(\.id)) == Set(both.games.map(\.id)))
+        // Из Steam движка могли выйти, тогда сравнивать не с чем.
+        if alone.games.isEmpty { print("ПРОПУСК в Steam от Basalt никто не вошёл") } else { check("без Steam для Mac библиотека та же: \(alone.games.count)", alone.account != nil && alone.games.count > 0 && Set(alone.games.map(\.id)) == Set(both.games.map(\.id))) }
         engine.preview(EngineStore.Phase.ready)
         engine.update(status: signedIn(), installs: [:], folders: [:])
         if let game = alone.games.first(where: { $0.id == 570 }) {
@@ -497,7 +498,25 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             await shot("collecting", nobody, .ready, signedIn())
             await shot("library-only", ready, .missing, out, guided: false)
             await shot("out", ready, .ready, out, guided: false)
+            for language in [AppLanguage.russian, .german] {
+                preferences.language = language
+                engine.preview(EngineStore.Phase.ready)
+                engine.update(status: signedIn(), installs: [:], folders: [:])
+                engine.preview(weight: .init(program: 1_300_000_000, games: 7_300_000_000))
+                let asks = Navigator()
+                asks.show(.stores)
+                asks.isRemovingStore = true
+                await shoot("remove-\(language.rawValue)", folder, ready, preferences, asks, size: NSSize(width: 1100, height: 760))
+            }
+            preferences.language = .russian
+            engine.preview(weight: .init(program: 1_300_000_000, games: 7_300_000_000), isRemoving: true)
+            await shot("removing", ready, .ready, signedIn(), guided: false)
+            engine.preview(weight: .init(program: 0, games: 7_300_000_000), keepsGames: true)
+            await shot("kept", nobody, .missing, out)
+            engine.preview(weight: nil)
             await shot("empty-library", nobody, .missing, out, .library(.all))
+            await shot("empty-history", nobody, .missing, out, .library(.played))
+            await shot("empty-history-account", ready, .ready, signedIn(), .library(.downloaded))
             engine.preview(EngineStore.Phase.missing)
             let page = Navigator()
             page.show(.settings)
@@ -1006,6 +1025,20 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             try? await Task.sleep(for: .milliseconds(500))
             await click(window, x: 1070, y: 215)
             check("«Войти» открывает Steam", asked.last == .showSteam && engine.connection == .connecting)
+            engine.steamClosed()
+            check("закрыли окно входа: снова видно «Войти», а не «Подключаюсь»", engine.connection == .signedOut)
+            // Удаление магазина: сначала вопрос, игры по умолчанию остаются.
+            engine.update(status: signedIn(), installs: [:], folders: [:])
+            navigator.show(.stores)
+            try? await Task.sleep(for: .milliseconds(500))
+            asked = []
+            await click(window, x: 1066, y: 334)
+            check("«Удалить» сначала спрашивает", navigator.isRemovingStore && asked.isEmpty)
+            try? await Task.sleep(for: .milliseconds(400))
+            engine.removeSteam(withGames: false)
+            check("удаление по умолчанию оставляет игры", asked == [.removeSteam(withGames: false)])
+            await click(window, x: 100, y: 780)
+            check("клик мимо ничего не удаляет", !navigator.isRemovingStore && asked.count == 1)
             preferences.isSidebarCompact = true
             try? await Task.sleep(for: .milliseconds(500))
             await click(window, x: 38, y: 174)

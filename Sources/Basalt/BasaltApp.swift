@@ -132,7 +132,12 @@ struct RootView: View {
         // Вышли из Steam: чужая библиотека на экране не остаётся.
         .onChange(of: engine.connection) { old, new in
             if new == .leaving { navigator.isSettingUp = false }
-            if old == .leaving, new == .signedOut {
+            // Steam от Basalt удалили, а такой же аккаунт есть в обычном Steam: его библиотека остаётся.
+            if old == .leaving, new == .library {
+                store.findAccounts()
+                if store.candidates.contains(where: { $0.id == store.account?.id }) { Task { await store.reload() }; return }
+            }
+            if old == .leaving, new == .signedOut || new == .library {
                 navigator.restart(at: .stores)
                 store.disconnect()
             }

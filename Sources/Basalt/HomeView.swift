@@ -189,6 +189,8 @@ struct LibraryView: View {
                 }
                 .padding(.horizontal, 32)
                 .padding(.vertical, 20)
+                // Без игр прокрутка сжалась бы до пустого содержимого, а вместе с ней и надпись поверх неё.
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .overlay { if games.isEmpty { emptyState } }
         }

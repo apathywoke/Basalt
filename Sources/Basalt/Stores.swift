@@ -14,6 +14,13 @@ enum Shop: CaseIterable {
         }
     }
 
+    /// Настоящий значок берём с этого Mac, как Dock и Finder. Чужие логотипы внутрь Basalt не кладём: это товарные знаки.
+    @MainActor var icon: NSImage? {
+        guard self == .steam else { return nil }
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.valvesoftware.steam") { return NSWorkspace.shared.icon(forFile: app.path) }
+        return NSImage(contentsOf: EngineHome().steam.appending(path: "public/steam_tray.ico"))
+    }
+
     var color: Color {
         switch self {
         case .steam: Color(red: 0.16, green: 0.42, blue: 0.68)
@@ -71,6 +78,7 @@ struct SteamSetup: Equatable {
 
     /// `isGuided`: подключение начали только что и ещё не закрыли итог. Иначе показываем обычную карточку.
     @MainActor static func current(_ store: LibraryStore, _ engine: EngineStore, isGuided: Bool) -> SteamSetup? {
+        if engine.isRemovingSteam { return nil }
         switch engine.phase {
         case .missing: return nil
         case .installing(let step, let progress): return SteamSetup(step: SetupStep(step), progress: progress)
@@ -125,7 +133,7 @@ struct StoresView: View {
         }
         .scrollIndicators(.never)
         .animation(.smooth(duration: 0.4), value: setup?.step)
-        .task(id: [engine.phase == .ready, isPageShown]) { if isPageShown, engine.phase == .ready { await engine.measure() } }
+        .task(id: [engine.phase == .ready || engine.keepsGames, isPageShown]) { if isPageShown, engine.phase == .ready || engine.keepsGames { await engine.measure() } }
         // Итог посмотрели и ушли: в следующий раз тут обычная карточка.
         .onChange(of: isPageShown) { _, isShown in if !isShown, setup != nil, setup?.step == nil { navigator.isSettingUp = false } }
     }
@@ -136,12 +144,21 @@ private struct ShopCard<Content: View>: View {
     let shop: Shop
     let count: Int?
     @ViewBuilder var content: Content
+    @Environment(EngineStore.self) private var engine
+    @State private var icon: NSImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 14) {
-                Text(shop.title.prefix(1)).font(.system(size: 20, weight: .bold, design: .rounded))
-                    .frame(width: 42, height: 42).background(shop.color, in: .rect(cornerRadius: 12, style: .continuous)).accessibilityHidden(true)
+                Group {
+                    if let icon { Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: 48, height: 48).padding(-3) } else {
+                        Text(shop.title.prefix(1)).font(.system(size: 20, weight: .bold, design: .rounded))
+                            .frame(width: 42, height: 42).background(shop.color, in: .rect(cornerRadius: 12, style: .continuous))
+                    }
+                }
+                .accessibilityHidden(true)
+                // После установки Steam значок появляется сам.
+                .task(id: engine.phase == .ready) { icon = shop.icon }
                 Text(shop.title).font(.system(size: 19, weight: .bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let count {
@@ -239,6 +256,8 @@ private struct SetupJourney: View {
                         Link(tr("Нет аккаунта?"), destination: URL(string: "https://store.steampowered.com/join")!).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
                     }
                     Text(tr("Отметь в окне Steam «Запомнить меня», чтобы не входить каждый раз.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+                    // Вошёл не туда или передумал: Steam уже стоит, и убрать его больше неоткуда.
+                    Button(tr("Удалить Steam")) { navigator.isRemovingStore = true }.buttonStyle(QuietButton(height: 28)).disabled(!engine.canRemoveSteam)
                 }
             case nil:
                 Button { navigator.isSettingUp = false; navigator.show(.library(.all)) } label: { Label(tr("Смотреть игры"), systemImage: "square.grid.2x2") }.buttonStyle(PrimaryButton())
@@ -273,7 +292,9 @@ private struct SteamCard: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        if let account = store.account { connected(account) } else { empty }
+        if engine.isRemovingSteam {
+            DownloadPanel(title: tr("Удаляю Steam"), progress: nil)
+        } else if let account = store.account { connected(account) } else { empty }
     }
 
     @ViewBuilder private var empty: some View {
@@ -282,12 +303,22 @@ private struct SteamCard: View {
             Button(action: install) { Label(tr("Установить Steam"), systemImage: "arrow.down.to.line") }.buttonStyle(PrimaryButton())
             sizeNote
         }
+        keptGames
         ExistingAccounts()
     }
 
     @ViewBuilder private var sizeNote: some View {
         Text(tr("Загрузка \(EngineInstaller.downloadSize.shortSizeText), на диске около 2 ГБ.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
         if !EngineInstaller.hasRosetta { Text(GameStatus.rosettaNote).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true) }
+    }
+
+    /// Steam удалили, а игры оставили.
+    @ViewBuilder private var keptGames: some View {
+        if engine.keepsGames {
+            Line(tr("Твои игры и сохранения на месте"), [engine.weight.map { tr("Занимает \($0.games.shortSizeText)") }, tr("После установки они появятся сами")].compactMap(\.self).joined(separator: ". ")) {
+                Button(tr("Удалить")) { navigator.isRemovingStore = true }.buttonStyle(QuietButton())
+            }
+        }
     }
 
     private func install() {
@@ -318,16 +349,19 @@ private struct SteamCard: View {
             .font(.system(size: 13)).foregroundStyle(engine.signOutFailed ? AnyShapeStyle(.yellow) : AnyShapeStyle(.white.opacity(0.7))).fixedSize(horizontal: false, vertical: true)
         Divider()
         if engine.phase == .ready {
-            Line(tr("Игры для Windows"), [steamText, engine.size.map { tr("Занимает \($0.sizeText) вместе с играми") }].compactMap(\.self).joined(separator: ". ")) {
-                Button(tr("Показать в Finder")) { engine.showFolder() }.buttonStyle(QuietButton())
+            Line(tr("Игры для Windows"), [steamText, engine.weight.map { tr("Занимает \($0.total.shortSizeText) вместе с играми") }].compactMap(\.self).joined(separator: ". ")) {
+                Button { engine.showFolder() } label: { Image(systemName: "folder") }.buttonStyle(QuietButton()).help(tr("Показать в Finder")).accessibilityLabel(tr("Показать в Finder"))
                 if engine.steam.isRunning { Button(tr("Закрыть")) { engine.quitSteam() }.buttonStyle(QuietButton()) }
                 Button(tr("Открыть")) { engine.showSteam(preferences.values) }.buttonStyle(QuietButton())
+                Button(tr("Удалить")) { navigator.isRemovingStore = true }.buttonStyle(QuietButton()).disabled(!engine.canRemoveSteam)
+                    .help(engine.isPlaying ? tr("Сначала закрой игру") : "")
             }
         } else {
             Line(tr("Игры для Windows"), tr("Чтобы запускать их, поставь Steam от Basalt.")) {
                 Button(action: install) { Label(tr("Установить"), systemImage: "arrow.down.to.line") }.buttonStyle(PrimaryButton())
             }
             sizeNote
+            keptGames
         }
         if store.hasMacSteam {
             Line(tr("Игры для Mac"), tr("Их запускает обычный Steam, он уже есть на этом Mac.")) {
@@ -372,6 +406,64 @@ struct ExistingAccounts: View {
             .padding(16)
             .background(.white.opacity(0.05), in: .rect(cornerRadius: 14, style: .continuous))
         }
+    }
+}
+
+/// Вопрос перед удалением. По умолчанию игры остаются: случайно их не потерять.
+struct RemoveStoreDialog: View {
+    @Environment(EngineStore.self) private var engine
+    @Environment(Navigator.self) private var navigator
+    @Environment(Preferences.self) private var preferences
+    @State private var takesGames = false
+
+    /// Программы уже нет, остались только игры.
+    private var isOnlyGames: Bool { engine.phase != .ready }
+
+    var body: some View {
+        Dialog(width: 480, close: { navigator.isRemovingStore = false }) {
+            Text(isOnlyGames ? tr("Удалить игры и сохранения?") : tr("Удалить Steam?")).font(.system(size: 20, weight: .bold))
+            Text(isOnlyGames ? tr("Они попадут в Корзину. Место освободится, когда ты её очистишь.")
+                : [tr("Удалится только Steam для игр Windows: обычный Steam, папки и избранное останутся. Вернуть его можно в любой момент, понадобится только войти снова."),
+                   engine.hasDirectX12 ? tr("DirectX 12 после этого нужно будет добавить заново.") : nil].compactMap(\.self).joined(separator: " "))
+                .font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+            if !isOnlyGames {
+                VStack(spacing: 8) {
+                    choice(tr("Оставить игры и сохранения"), engine.weight.map { tr("Освободится \($0.program.shortSizeText). Игры подхватятся, когда вернёшь Steam.") } ?? tr("Игры подхватятся, когда вернёшь Steam."), false)
+                    choice(tr("Удалить всё"), engine.weight.map { tr("Игры и сохранения (\($0.games.shortSizeText)) попадут в Корзину.") } ?? tr("Игры и сохранения попадут в Корзину."), true)
+                }
+            }
+            HStack(spacing: 12) {
+                Spacer()
+                Button(tr("Отмена")) { navigator.isRemovingStore = false }.buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
+                Button(tr("Удалить")) {
+                    navigator.isRemovingStore = false
+                    navigator.isSettingUp = false
+                    engine.removeSteam(withGames: isOnlyGames || takesGames)
+                }
+                .buttonStyle(DangerButton())
+            }
+            .padding(.top, 8)
+        }
+        .task { if engine.weight == nil { await engine.measure() } }
+    }
+
+    private func choice(_ title: String, _ detail: String, _ value: Bool) -> some View {
+        let isSelected = takesGames == value
+        return Button { takesGames = value } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle").font(.system(size: 17)).foregroundStyle(isSelected ? preferences.accentColor : .white.opacity(0.4))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                    Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .background(.white.opacity(isSelected ? 0.10 : 0.04), in: .rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

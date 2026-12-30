@@ -1984,5 +1984,77 @@ Um sie zu starten, installiere Steam über Basalt.
 Язык и журнал
 Language and log
 Sprache und Protokoll
+
+DirectX 12 после этого нужно будет добавить заново.
+You will need to add DirectX 12 again afterwards.
+DirectX 12 musst du danach neu hinzufügen.
+
+Steam не удалился
+Steam was not removed
+Steam wurde nicht entfernt
+
+Игры и сохранения ({1}) попадут в Корзину.
+Games and saves ({1}) go to the Trash.
+Spiele und Spielstände ({1}) kommen in den Papierkorb.
+
+Игры и сохранения попадут в Корзину.
+Games and saves go to the Trash.
+Spiele und Spielstände kommen in den Papierkorb.
+
+Игры подхватятся, когда вернёшь Steam.
+Your games come back when you reinstall Steam.
+Deine Spiele sind wieder da, wenn du Steam neu installierst.
+
+Он не закрылся. Закрой его сам и попробуй ещё раз.
+It did not close. Close it yourself and try again.
+Es hat sich nicht geschlossen. Schließ es selbst und versuch es noch einmal.
+
+Они попадут в Корзину. Место освободится, когда ты её очистишь.
+They go to the Trash. The space is freed when you empty it.
+Sie kommen in den Papierkorb. Der Platz wird frei, wenn du ihn leerst.
+
+Освободится {1}. Игры подхватятся, когда вернёшь Steam.
+Frees {1}. Your games come back when you reinstall Steam.
+Macht {1} frei. Deine Spiele sind wieder da, wenn du Steam neu installierst.
+
+Оставить игры и сохранения
+Keep games and saves
+Spiele und Spielstände behalten
+
+Перезапусти Mac и попробуй ещё раз.
+Restart your Mac and try again.
+Starte den Mac neu und versuch es noch einmal.
+
+После установки они появятся сами
+They will be back after the install
+Nach der Installation sind sie wieder da
+
+Твои игры и сохранения на месте
+Your games and saves are still here
+Deine Spiele und Spielstände sind noch da
+
+Удалится только Steam для игр Windows: обычный Steam, папки и избранное останутся. Вернуть его можно в любой момент, понадобится только войти снова.
+Only Steam for Windows games is removed: the regular Steam, folders and favorites stay. You can bring it back any time and only need to sign in again.
+Nur Steam für Windows-Spiele wird entfernt: Das normale Steam, Ordner und Favoriten bleiben. Du kannst es jederzeit zurückholen und musst dich nur neu anmelden.
+
+Удалить Steam
+Remove Steam
+Steam entfernen
+
+Удалить Steam?
+Remove Steam?
+Steam entfernen?
+
+Удалить всё
+Remove everything
+Alles entfernen
+
+Удалить игры и сохранения?
+Remove games and saves?
+Spiele und Spielstände entfernen?
+
+Удаляю Steam
+Removing Steam
+Steam wird entfernt
 """#
 }

@@ -26,7 +26,7 @@ public struct EngineHome: Sendable {
     var played: URL { root.appending(path: "Played") }
     /// Папки игр Unity, которым Basalt уменьшил картинку. Остальным чужие настройки не меняем.
     var scaledList: URL { root.appending(path: "scaled.txt") }
-    private var marker: URL { engine.appending(path: "revision.txt") }
+    var marker: URL { engine.appending(path: "revision.txt") }
     /// Диск C: внутри движка.
     public var drive: URL { bottle.appending(path: "drive_c") }
     public var steam: URL { drive.appending(path: "Program Files (x86)/Steam") }
@@ -50,20 +50,6 @@ public struct EngineHome: Sendable {
     }
 
     func markReady() throws { try Self.revision.write(to: marker, atomically: true, encoding: .utf8) }
-
-    public func sizeOnDisk() -> Int64 {
-        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey]
-        var total: Int64 = 0
-        for folder in ["Engine", "Bottles", "Downloads", "Cache"] {
-            let files = FileManager.default.enumerator(at: root.appending(path: folder), includingPropertiesForKeys: Array(keys))
-            while let file = files?.nextObject() as? URL {
-                // Вторая копия движка делит место с первой: APFS хранит одинаковые файлы один раз.
-                if folder == "Engine", file.lastPathComponent == "dx12" { files?.skipDescendants(); continue }
-                total += Int64((try? file.resourceValues(forKeys: keys))?.totalFileAllocatedSize ?? 0)
-            }
-        }
-        return total
-    }
 
     /// Переменные для программ Windows.
     func environment() -> [String: String] {

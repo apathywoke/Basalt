@@ -19,9 +19,11 @@ final class Navigator {
     var removing: Game?
     /// Открыт вопрос о выходе из Steam.
     var isSigningOut = false
+    /// Открыт вопрос об удалении Steam.
+    var isRemovingStore = false
     /// Скачанный у Apple образ: открыта лицензия, после неё начнётся установка.
     var license: URL?
-    var hasDialog: Bool { folder != nil || isSearching || options != nil || removing != nil || isSigningOut || license != nil }
+    var hasDialog: Bool { isRemovingStore || folder != nil || isSearching || options != nil || removing != nil || isSigningOut || license != nil }
     /// Игра, для которой открыты настройки.
     var options: Game?
     /// Папка, которую создают или меняют.
@@ -68,7 +70,7 @@ final class Navigator {
         // Страница возвращается в карточку, только если под ней тот же экран.
         if game == nil || stop.game != nil || stop.screen != screen { origin = stop.game != nil && stop.screen == screen ? stop.origin : nil }
         if let game = stop.game { highlighted = game }
-        if closingDialogs { (removing, options, license, folder, isSigningOut, isSearching) = (nil, nil, nil, nil, false, false) }
+        if closingDialogs { (removing, options, license, folder, isSigningOut, isSearching, isRemovingStore) = (nil, nil, nil, nil, false, false, false) }
         (screen, game) = (stop.screen, stop.game)
     }
 
@@ -310,6 +312,7 @@ struct MainView: View {
                 if let game = navigator.options { GameOptions(game: game).tinted(by: game).transition(.opacity) }
                 if let game = navigator.removing { RemovalDialog(game: game).transition(.opacity) }
                 if navigator.isSigningOut { SignOutDialog().transition(.opacity) }
+                if navigator.isRemovingStore { RemoveStoreDialog().transition(.opacity) }
                 if let file = navigator.license { LicenseDialog(file: file).transition(.opacity) }
                 if let draft = navigator.folder { FolderEditor(draft: draft).id(draft.folder.id).transition(.opacity) }
                 if navigator.isSearching { QuickSearch().transition(.opacity) }
@@ -320,6 +323,7 @@ struct MainView: View {
         .animation(.easeOut(duration: 0.18), value: navigator.removing)
         .animation(.easeOut(duration: 0.18), value: navigator.options)
         .animation(.easeOut(duration: 0.18), value: navigator.isSigningOut)
+        .animation(.easeOut(duration: 0.18), value: navigator.isRemovingStore)
         .animation(.easeOut(duration: 0.18), value: navigator.license)
         .animation(.easeOut(duration: 0.18), value: navigator.folder)
         .animation(.easeOut(duration: 0.12), value: navigator.isSearching)

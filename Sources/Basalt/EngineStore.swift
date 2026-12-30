@@ -11,7 +11,7 @@ final class EngineStore {
     }
 
     enum Action: Equatable {
-        case installEngine, showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int)
+        case installEngine, removeSteam(withGames: Bool), showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int)
         case connectDirectX12, installDirectX12, disconnectDirectX12
     }
 
@@ -67,7 +67,12 @@ final class EngineStore {
     /// Игра, про удаление которой спрашивает Steam.
     private(set) var removing: Int?
     private var removalAsked = Date.distantPast
-    private(set) var size: Int64?
+    /// Сколько места занимают Steam и его игры.
+    private(set) var weight: EngineHome.Weight?
+    /// Steam от Basalt сейчас удаляется.
+    private(set) var isRemovingSteam = false
+    /// Steam удалили, а игры оставили.
+    private(set) var keepsGames: Bool
     private var folders: [Int: String] = [:]
     /// Игры на Unity: им Basalt сам уменьшает картинку.
     private(set) var unityGames: Set<Int> = []
@@ -87,7 +92,7 @@ final class EngineStore {
     var perform: ((Action) -> Void)?
 
     private let home: EngineHome
-    private let control: WindowsSteam
+    private var control: WindowsSteam
     private let library: Steam
 
     init(home: EngineHome = EngineHome()) {
@@ -99,7 +104,9 @@ final class EngineStore {
         self.control = control
         library = Steam(root: home.steam, drive: home.drive)
         phase = home.isReady ? .ready : .missing
+        keepsGames = home.keepsGames
         history = PlayHistory(file: home.root.appending(path: "played.json"))
+        self.control.onClose = { [weak self] in Task { @MainActor in self?.steamClosed() } }
     }
 
     private var installer: EngineInstaller {
@@ -300,6 +307,7 @@ final class EngineStore {
                 }
                 await rebuildDirectX12()
                 installation = nil
+                keepsGames = false
                 phase = .ready
                 await refresh()
             } catch {
@@ -312,6 +320,39 @@ final class EngineStore {
     }
 
     func stopInstallation() { installation?.cancel() }
+
+    var canRemoveSteam: Bool { canSignOut && installation == nil && directX12 != .connecting && (phase == .ready || keepsGames) }
+
+    /// Удаляет Steam, поставленный Basalt. Сначала выходим из аккаунта: ключ входа не должен остаться ни на диске, ни в Корзине.
+    func removeSteam(withGames: Bool) {
+        guard canRemoveSteam else { return }
+        if let perform { return perform(.removeSteam(withGames: withGames)) }
+        (waiting, starting, steamStarted, launch, launched, signOutFailed) = (nil, nil, nil, nil, nil, false)
+        isRemovingSteam = true
+        isLeaving = phase == .ready
+        updateConnection()
+        let control = control, home = home, isInstalled = phase == .ready
+        Task {
+            Journal.shared.note("движок", withGames ? "удаляем Steam вместе с играми" : "удаляем Steam, игры остаются")
+            let isOut = isInstalled ? await control.signOut() : true
+            do {
+                guard isOut else { throw CocoaError(.fileWriteUnknown) }
+                try await Task.detached(priority: .userInitiated) {
+                    if isInstalled { await home.stop() }
+                    try home.remove(withGames: withGames)
+                }.value
+                Journal.shared.note("движок", "Steam удалён")
+            } catch {
+                Journal.shared.fail("движок", "Steam не удалился", error)
+                Problems.shared.show(tr("Steam не удалился"), isOut ? tr("Перезапусти Mac и попробуй ещё раз.") : tr("Он не закрылся. Закрой его сам и попробуй ещё раз."))
+            }
+            (isRemovingSteam, isLeaving, weight, keepsGames) = (false, false, nil, home.keepsGames)
+            phase = home.isReady ? .ready : .missing
+            if phase == .missing { update(status: WindowsSteam.Status(), installs: [:], folders: [:]) }
+            checkDirectX12()
+            await refresh()
+        }
+    }
 
     var directX12License: URL { twelve.license }
 
@@ -381,6 +422,8 @@ final class EngineStore {
     }
 
     func showSteam(_ settings: Settings) {
+        // Окно могли закрыть только что, а список программ обновляется раз в несколько секунд.
+        if perform == nil { steam = control.status() }
         // Steam уже открывается или ждёт входа: показываем его окно, а не запускаем ещё один.
         if isSteamOpening { return perform == nil ? activateSteam() : () }
         markStarted()
@@ -397,7 +440,7 @@ final class EngineStore {
         }
     }
 
-    var canSignOut: Bool { !isLeaving && steam.runningFolder == nil }
+    var canSignOut: Bool { !isLeaving && !isRemovingSteam && steam.runningFolder == nil }
 
     func signOut() {
         guard canSignOut else { return }
@@ -458,6 +501,13 @@ final class EngineStore {
 
     private var isSteamOpening: Bool { !steam.isSignedIn && (steam.isRunning || steamStarted != nil) }
 
+    /// Steam закрылся, например человек закрыл окно входа. Ждать, что он вот-вот откроется, больше незачем.
+    func steamClosed() {
+        (steamStarted, waiting, starting) = (nil, nil, nil)
+        if launch?.isNative == false, launch?.stage == .steam { launch = nil }
+        update(status: perform == nil ? control.status() : WindowsSteam.Status(), installs: installs, folders: folders, sizes: sizes)
+    }
+
     private func markStarted() {
         signOutFailed = false
         if !steam.isRunning { steamStarted = Date() }
@@ -499,13 +549,14 @@ final class EngineStore {
 
     func measure() async {
         let home = home
-        size = await Task.detached(priority: .utility) { home.sizeOnDisk() }.value
+        weight = await Task.detached(priority: .utility) { home.weigh() }.value
     }
 
     #if DEBUG
     func preview(_ phase: Phase) { self.phase = phase }
     func preview(_ state: DirectX12State) { directX12 = state }
     func preview(_ launch: Launch?) { self.launch = launch }
+    func preview(weight: EngineHome.Weight?, keepsGames: Bool = false, isRemoving: Bool = false) { (self.weight, self.keepsGames, isRemovingSteam) = (weight, keepsGames, isRemoving) }
     func preview(unity: Set<Int>) { unityGames = unity }
     #endif
 

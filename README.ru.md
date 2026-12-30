@@ -59,6 +59,6 @@ scripts/build-app.sh
 
 ---
 
-Основано на [Wine](https://www.winehq.org), [сборках Gcenx для macOS](https://github.com/Gcenx/macOS_Wine_builds) и [DXMT](https://github.com/3Shain/dxmt). Обновления ставит [Sparkle](https://sparkle-project.org). Не связано с Valve, Apple и Microsoft.
+Основано на [Wine](https://www.winehq.org), [сборках Gcenx для macOS](https://github.com/Gcenx/macOS_Wine_builds) и [DXMT](https://github.com/3Shain/dxmt). Обновления ставит [Sparkle](https://sparkle-project.org). Не связано с Valve, Epic Games, Ubisoft, Apple и Microsoft. Все товарные знаки принадлежат их владельцам.
 
 Лицензия [GPL-3.0](LICENSE). Папка `Engine` под [LGPL-2.1 или новее](Engine/LICENSE), подробности в [пояснении](Engine/NOTICE.md).

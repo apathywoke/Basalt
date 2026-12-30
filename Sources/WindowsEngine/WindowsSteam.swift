@@ -16,6 +16,8 @@ public struct WindowsSteam: Sendable {
     public let home: EngineHome
     /// Программу Windows не удалось даже запустить.
     public var onFailure: (@Sendable (Error) -> Void)?
+    /// Steam закрылся и сам уже не откроется. После обновления он перезапускается, тогда не зовём.
+    public var onClose: (@Sendable () -> Void)?
     private static let program = "C:\\Program Files (x86)\\Steam\\steam.exe"
 
     public init(home: EngineHome) { self.home = home }
@@ -113,7 +115,7 @@ public struct WindowsSteam: Sendable {
 
     /// Запускает Steam. После обновления клиент закрывается сам, тогда запускаем его снова.
     public func start(_ arguments: [String] = []) {
-        let home = home, onFailure = onFailure
+        let home = home, onFailure = onFailure, onClose = onClose
         Task.detached {
             var arguments = arguments
             for _ in 0..<5 {
@@ -135,7 +137,7 @@ public struct WindowsSteam: Sendable {
                     onFailure?(error)
                     return
                 }
-                guard Self.closedAfterUpdate(home.steam.appending(path: "logs/bootstrap_log.txt"), since: started) else { return }
+                guard Self.closedAfterUpdate(home.steam.appending(path: "logs/bootstrap_log.txt"), since: started) else { onClose?(); return }
                 arguments = arguments.filter { !$0.hasPrefix("-silent") }
             }
         }

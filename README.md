@@ -59,6 +59,6 @@ The first time, `scripts/make-key.sh` creates the signing key. Its private half 
 
 ---
 
-Built on [Wine](https://www.winehq.org), [Gcenx's macOS builds](https://github.com/Gcenx/macOS_Wine_builds) and [DXMT](https://github.com/3Shain/dxmt). Updates by [Sparkle](https://sparkle-project.org). Not affiliated with Valve, Apple or Microsoft.
+Built on [Wine](https://www.winehq.org), [Gcenx's macOS builds](https://github.com/Gcenx/macOS_Wine_builds) and [DXMT](https://github.com/3Shain/dxmt). Updates by [Sparkle](https://sparkle-project.org). Not affiliated with Valve, Epic Games, Ubisoft, Apple or Microsoft. All trademarks belong to their owners.
 
 Licensed under [GPL-3.0](LICENSE). The `Engine` folder is under [LGPL-2.1 or later](Engine/LICENSE), see its [notice](Engine/NOTICE.md).
