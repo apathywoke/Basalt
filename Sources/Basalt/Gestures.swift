@@ -32,11 +32,11 @@ final class Gestures {
         // Свайп тремя пальцами, если он выбран в настройках macOS.
         case .swipe:
             guard !isBlocked(), event.deltaX != 0 else { return false }
-            if event.deltaX > 0 { navigator.goBack() } else { navigator.goForward() }
+            navigator.turn(event.deltaX > 0 ? .back : .forward)
             return true
         case .otherMouseDown, .otherMouseUp:
             guard event.buttonNumber == 3 || event.buttonNumber == 4 else { return false }
-            if event.type == .otherMouseUp, !isBlocked() { if event.buttonNumber == 3 { navigator.goBack() } else { navigator.goForward() } }
+            if event.type == .otherMouseUp, !isBlocked() { navigator.turn(event.buttonNumber == 3 ? .back : .forward) }
             return true
         default: return false
         }
@@ -48,12 +48,12 @@ final class Gestures {
         if event.phase == .cancelled {
             // Жест прервала сама macOS: переходить не нужно.
             let wasSwiping = swipe.abort()
-            if wasSwiping { navigator.release(nil) }
+            if wasSwiping { navigator.release(false) }
             return wasSwiping
         }
         if event.phase == .began {
             let isAllowed = NSEvent.isSwipeTrackingFromScrollEventsEnabled && !isBlocked() && !isOverRow(event.locationInWindow, in: window)
-            swipe.begin(back: isAllowed && navigator.canGoBack, forward: isAllowed && navigator.canGoForward)
+            swipe.begin(back: isAllowed && navigator.canGoBack, forward: isAllowed && navigator.canGoForward, distance: max(navigator.page.frame.width, 400))
         }
         switch swipe.move(event.scrollingDeltaX, event.scrollingDeltaY, isOver: event.phase == .ended, isInertia: event.momentumPhase != []) {
         case .pass: return false
@@ -61,12 +61,11 @@ final class Gestures {
         case .follow(let direction, let part):
             navigator.pull(direction, part)
             return true
-        case .finish(let direction):
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-            navigator.release(direction)
+        case .finish:
+            navigator.release(true)
             return true
         case .cancel:
-            navigator.release(nil)
+            navigator.release(false)
             return true
         }
     }
@@ -105,14 +104,15 @@ struct Swipe {
     enum Answer: Equatable { case pass, swallow, follow(Direction, Double), finish(Direction), cancel }
 
     private enum State { case idle, unsure, scrolling, swiping(Direction), spent }
-    /// Столько нужно провести, чтобы переход состоялся сам собой.
-    static let distance = 240.0
+    /// Ширина страницы: она едет за пальцами один к одному.
+    private var distance = 240.0
 
     private var state = State.idle
     private var x = 0.0, y = 0.0, speed = 0.0
     private var back = false, forward = false
 
-    mutating func begin(back: Bool, forward: Bool) {
+    mutating func begin(back: Bool, forward: Bool, distance: Double = 240) {
+        self.distance = distance
         (self.back, self.forward, x, y, speed) = (back, forward, 0, 0, 0)
         state = back || forward ? .unsure : .scrolling
     }
@@ -138,9 +138,9 @@ struct Swipe {
         case .swiping(let direction):
             guard isOver else { return .follow(direction, part(direction)) }
             state = .spent
-            // Хватает половины пути или короткого, но резкого движения. Повёл обратно, значит передумал.
+            // Хватает трети пути или короткого, но резкого движения. Повёл обратно, значит передумал.
             let push = direction == .back ? speed : -speed
-            return part(direction) >= 0.5 && push > -4 || part(direction) > 0.15 && push > 12 ? .finish(direction) : .cancel
+            return part(direction) >= 0.33 && push > -4 || part(direction) > 0.04 && push > 8 ? .finish(direction) : .cancel
         }
     }
 
@@ -149,7 +149,7 @@ struct Swipe {
         if case .swiping = state { return true } else { return false }
     }
 
-    private func part(_ direction: Direction) -> Double { min(max((direction == .back ? x : -x) / Self.distance, 0), 1) }
+    private func part(_ direction: Direction) -> Double { min(max((direction == .back ? x : -x) / distance, 0), 1) }
 }
 
 /// Щипок двигает размер ступенями, поэтому копим его, пока не наберётся на ступень.
@@ -162,34 +162,5 @@ struct Pinch {
         let steps = Int(total / Self.step)
         total -= Double(steps) * Self.step
         return steps
-    }
-}
-
-/// Стрелка, которая выезжает из-за края вслед за пальцами. Заливается цветом, когда уже можно отпускать.
-struct SwipeArrow: View {
-    @Environment(Navigator.self) private var navigator
-    @Environment(Preferences.self) private var preferences
-
-    var body: some View {
-        let swipe = navigator.swipe
-        ZStack {
-            if let swipe {
-                let isBack = swipe.direction == .back, isReady = swipe.part >= 0.5
-                Image(systemName: isBack ? "chevron.left" : "chevron.right")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(isReady && preferences.accentRGB.prefersBlackText ? .black : .white)
-                    .frame(width: 46, height: 46)
-                    .background(isReady ? AnyShapeStyle(preferences.accentColor) : AnyShapeStyle(Color(white: 0.2)), in: .circle)
-                    .shadow(color: .black.opacity(0.4), radius: 10)
-                    .offset(x: (isBack ? 1 : -1) * (-56 + 80 * min(swipe.part * 2, 1)))
-                    .frame(maxWidth: .infinity, alignment: isBack ? .leading : .trailing)
-                    .transition(.opacity)
-                    .animation(.easeOut(duration: 0.12), value: isReady)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

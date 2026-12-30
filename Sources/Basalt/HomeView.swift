@@ -113,6 +113,7 @@ struct LibraryView: View {
     @Environment(Preferences.self) private var preferences
     @State private var search = ""
     @FocusState private var isSearching: Bool
+    @Environment(\.isPageShown) private var isPageShown
 
     var body: some View {
         let games = store.visible(filter, sort: preferences.sort, search: search, settings: preferences.values, installed: store.installed(engine))
@@ -169,7 +170,7 @@ struct LibraryView: View {
         .frame(width: 230, height: 36)
         .background(.white.opacity(0.10), in: .capsule)
         .overlay { Capsule().strokeBorder(isSearching ? preferences.accentColor : .white.opacity(0.08), lineWidth: isSearching ? 2 : 1) }
-        .background { Button("") { isSearching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
+        .background { Button("") { isSearching = true }.keyboardShortcut("f").disabled(!isPageShown).opacity(0).accessibilityHidden(true) }
     }
 
     private var sortMenu: some View {

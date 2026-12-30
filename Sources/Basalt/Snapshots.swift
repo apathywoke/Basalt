@@ -198,10 +198,11 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         if NSEvent.isSwipeTrackingFromScrollEventsEnabled {
             _ = scroll(1, 0)
             for _ in 0..<5 { _ = scroll(2, 20) }
-            check("страница идёт за пальцами", navigator.game == games[0] && navigator.swipe?.direction == .back && navigator.shrink > 0.1)
+            check("страница идёт за пальцами", navigator.game == games[0] && navigator.slide?.direction == .back && (navigator.slide?.part ?? 0) > 0.05)
             for _ in 0..<4 { _ = scroll(2, 20) }
             let isOurs = scroll(4, 0)
-            check("отпустил: вернулись на главную", isOurs && navigator.game == nil && navigator.swipe == nil && navigator.canGoForward)
+            try? await Task.sleep(for: .milliseconds(800))
+            check("отпустил: вернулись на главную", isOurs && navigator.game == nil && navigator.slide == nil && navigator.canGoForward)
             check("инерция после свайпа не прокручивает новую страницу", scroll(0, 30, inertia: 2))
             _ = scroll(1, 0)
             for _ in 0..<9 { _ = scroll(2, 0, 20) }
@@ -222,8 +223,12 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         navigator.restart(at: .home)
         navigator.show(.settings)
         mouse(3)
+        try? await Task.sleep(for: .milliseconds(800))
         check("боковая кнопка мыши: назад", navigator.screen == .home)
         mouse(4)
+        mouse(3)
+        mouse(4)
+        try? await Task.sleep(for: .milliseconds(800))
         check("вторая боковая кнопка: вперёд", navigator.screen == .settings)
         navigator.restart(at: .home)
     }
@@ -853,15 +858,20 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.preview(EngineStore.Phase.ready)
             engine.update(status: signedIn(), installs: [:], folders: [:])
             await shoot("page-no-mac-steam", folder, alone, preferences, single)
-            // Свайп на полпути: страница игры сжимается к своей обложке, а стрелка показывает, что уже можно отпускать.
+            // Свайп на полпути: страница едет за пальцами, под ней видна соседняя.
             let swiping = library()
             if let game = store.games.first(where: { $0.id == 570 }) { swiping.open(game, from: CGRect(x: 670, y: 104, width: 178, height: 267)) }
-            swiping.pull(.back, 0.3)
+            swiping.page.frame = CGRect(x: 240, y: 0, width: 1040, height: 820)
+            swiping.pull(.back, 0.12)
             await shoot("swipe-start", folder, store, preferences, swiping)
-            swiping.pull(.back, 0.8)
-            await shoot("swipe-back", folder, store, preferences, swiping)
+            swiping.pull(.back, 0.55)
+            await shoot("swipe-game", folder, store, preferences, swiping)
             swiping.goBack()
-            swiping.pull(.forward, 0.7)
+            swiping.show(.settings)
+            swiping.pull(.back, 0.45)
+            await shoot("swipe-screens", folder, store, preferences, swiping)
+            swiping.goBack()
+            swiping.pull(.forward, 0.6)
             await shoot("swipe-forward", folder, store, preferences, swiping)
             // Обновление: плашка на каждом шаге и раздел в настройках.
             let next = Release(version: "0.3", notes: ["Поддержка Epic Games", "Игры со своим окном запуска узнаются сразу", "Исправлено зависание роликов"], size: 5_400_000)

@@ -36,8 +36,8 @@ final class Navigator {
 
     private var past: [Stop] = []
     private var future: [Stop] = []
-    /// Свайп, который сейчас ведут пальцами.
-    private(set) var swipe: (direction: Swipe.Direction, part: Double)?
+    /// Переход, который идёт прямо сейчас: его ведут пальцы или доводит анимация.
+    private(set) var slide: Slide?
 
     var canGoBack: Bool { !past.isEmpty || game != nil }
     var canGoForward: Bool { !future.isEmpty }
@@ -61,6 +61,7 @@ final class Navigator {
     }
 
     func show(_ screen: Screen) {
+        settle()
         let next = Stop(screen: screen, game: nil, origin: nil)
         leave(for: next)
         // Меню слева: страница игры не прыгает в карточку чужого экрана.
@@ -75,6 +76,7 @@ final class Navigator {
     }
 
     func open(_ game: Game, from place: CGRect? = nil) {
+        settle()
         let next = Stop(screen: screen, game: game, origin: place)
         leave(for: next)
         arrive(next, closingDialogs: false)
@@ -82,6 +84,7 @@ final class Navigator {
     }
 
     func goBack() {
+        settle()
         // На страницу игры могли попасть и без истории.
         guard let stop = past.popLast() ?? (game == nil ? nil : Stop(screen: screen, game: nil, origin: nil)) else { return }
         future.append(here)
@@ -89,28 +92,107 @@ final class Navigator {
     }
 
     func goForward() {
+        settle()
         guard let stop = future.popLast() else { return }
         past.append(here)
         arrive(stop)
     }
 
-    /// Пальцы ведут страницу.
-    func pull(_ direction: Swipe.Direction, _ part: Double) { swipe = (direction, part) }
+    // MARK: Сдвиг страниц
 
-    /// Пальцы убрали. `nil`: передумали.
-    func release(_ direction: Swipe.Direction?) {
-        withAnimation(.smooth(duration: Grow.duration)) {
-            swipe = nil
-            switch direction {
-            case .back: goBack()
-            case .forward: goForward()
-            case nil: break
+    struct Slide: Equatable {
+        let direction: Swipe.Direction
+        /// 0: страница на месте, 1: сменилась соседней.
+        var part: Double
+        let id = UUID()
+    }
+
+    /// Лист, который можно сдвинуть: экран или страница игры поверх него.
+    enum Leaf: Hashable { case screen(Screen), game(Int) }
+
+    enum Role: Equatable {
+        case still, hidden
+        /// Лист сверху уезжает или приезжает, а тот, что под ним, чуть отстаёт и темнеет.
+        case above(Double), below(Double)
+    }
+
+    private func leaf(_ stop: Stop) -> Leaf { stop.game.map { .game($0.id) } ?? .screen(stop.screen) }
+
+    private func target(_ direction: Swipe.Direction) -> Stop? {
+        direction == .forward ? future.last : past.last ?? (game == nil ? nil : Stop(screen: screen, game: nil, origin: nil))
+    }
+
+    func role(of own: Leaf) -> Role {
+        guard let slide, let next = target(slide.direction) else { return own == leaf(here) || own == .screen(screen) ? .still : .hidden }
+        // Назад: уезжает нынешняя, открывая прошлую. Вперёд: следующая наезжает на нынешнюю.
+        let isBack = slide.direction == .back, away = isBack ? slide.part : 1 - slide.part
+        if own == (isBack ? leaf(here) : leaf(next)) { return .above(away) }
+        if own == (isBack ? leaf(next) : leaf(here)) { return .below(away) }
+        return .hidden
+    }
+
+    /// Соседние экраны держим живыми: они готовы показаться из-под страницы и помнят, где остановилась прокрутка.
+    var liveScreens: [Screen] {
+        var result = [screen]
+        for stop in Array(past.suffix(3).reversed()) + Array(future.suffix(2).reversed()) where !result.contains(stop.screen) { result.append(stop.screen) }
+        return result
+    }
+
+    /// Страница игры, а во время перехода ещё и та, что откроется следом.
+    var liveGames: [Game] {
+        var result = [game].compactMap(\.self)
+        if let slide, let next = target(slide.direction)?.game, !result.contains(next) { result.append(next) }
+        return result
+    }
+
+    private func quietly(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+
+    /// Пальцы ведут страницу.
+    func pull(_ direction: Swipe.Direction, _ part: Double) {
+        if slide?.direction == direction { slide?.part = part } else {
+            quietly {
+                settle()
+                if target(direction) != nil { slide = Slide(direction: direction, part: part) }
             }
         }
     }
 
-    /// Насколько страница игры уже сжалась к своей карточке вслед за пальцами.
-    var shrink: Double { game != nil && swipe?.direction == .back ? (swipe?.part ?? 0) * 0.35 : 0 }
+    /// Пальцы убрали: доводим до конца или, если `false`, возвращаем на место.
+    func release(_ isDone: Bool) {
+        guard let slide else { return }
+        let id = slide.id
+        withAnimation(.smooth(duration: 0.32)) { self.slide?.part = isDone ? 1 : 0 } completion: { self.end(id, isDone) }
+        // Если окно спрятано, macOS может не сообщить о конце анимации.
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            end(id, isDone)
+        }
+    }
+
+    private func end(_ id: UUID, _ isDone: Bool) {
+        guard slide?.id == id else { return }
+        quietly { isDone ? settle() : (slide = nil) }
+    }
+
+    /// Начали новое, не дождавшись конца прошлого: сразу встаём туда, куда ехали.
+    private func settle() {
+        guard let slide else { return }
+        let isDone = slide.part >= 1
+        self.slide = nil
+        if isDone { slide.direction == .back ? goBack() : goForward() }
+    }
+
+    /// Тот же переход без пальцев: клавиши и кнопки мыши.
+    func turn(_ direction: Swipe.Direction) {
+        quietly { settle() }
+        guard target(direction) != nil else { return }
+        pull(direction, 0)
+        release(true)
+    }
 
     /// Куда должна вернуться страница. Карточку, уехавшую за край, не ищем.
     var localOrigin: CGRect? {
@@ -138,27 +220,39 @@ struct MainView: View {
         HStack(spacing: 0) {
             Sidebar()
             ZStack {
-                Group {
-                    switch navigator.screen {
-                    case .home: HomeView()
-                    case .library(let filter): LibraryView(filter: filter).id(filter)
-                    case .settings: SettingsView()
+                ForEach(navigator.liveScreens, id: \.self) { screen in
+                    let role = navigator.role(of: .screen(screen))
+                    Group {
+                        switch screen {
+                        case .home: HomeView()
+                        case .library(let filter): LibraryView(filter: filter)
+                        case .settings: SettingsView()
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(alignment: .topLeading) { if case .above = role { PageBackdrop() } }
+                    .modifier(PageMotion(role: role, width: navigator.page.frame.width))
+                    // Экран под страницей игры сохраняет прокрутку, но не реагирует на мышь.
+                    .allowsHitTesting(role == .still && navigator.game == nil)
+                    .accessibilityHidden(role != .still || navigator.game != nil)
+                    .zIndex(role.level)
                 }
-                // Экран под страницей игры сохраняет прокрутку, но не реагирует на мышь.
-                .allowsHitTesting(navigator.game == nil)
-                .accessibilityHidden(navigator.game != nil)
-                if let game = navigator.game {
-                    GameView(game: game).tinted(by: game).id(game.id).transition(Grow(navigator: navigator, cover: game.cover))
+                ForEach(navigator.liveGames) { game in
+                    let role = navigator.role(of: .game(game.id))
+                    GameView(game: game).tinted(by: game)
+                        .modifier(PageMotion(role: role, width: navigator.page.frame.width))
+                        .allowsHitTesting(role == .still)
+                        .transition(Grow(navigator: navigator, cover: game.cover))
                         // Иначе при закрытии страница ныряет под карточки.
-                        .zIndex(1)
+                        .zIndex(role.level + 1)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(PageClip(isOn: navigator.slide != nil))
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { navigator.page.frame = $0 }
-            .overlay { SwipeArrow() }
         }
         .animation(.smooth(duration: Grow.duration), value: navigator.game)
+        .animation(.easeOut(duration: 0.2), value: navigator.screen)
         .background {
             Backdrop(game: navigator.highlighted ?? store.banner(preferences.values) ?? store.featured)
         }

@@ -264,6 +264,7 @@ private struct GamesSettings: View {
     @Environment(EngineStore.self) private var engine
     @Environment(LibraryStore.self) private var store
     @Environment(Preferences.self) private var preferences
+    @Environment(\.isPageShown) private var isPageShown
     @State private var showsExpert = CommandLine.arguments.contains("--expert")
 
     var body: some View {
@@ -279,7 +280,8 @@ private struct GamesSettings: View {
             engineLines
             if engine.phase == .ready { DirectX12Row() }
         }
-        .task(id: engine.phase == .ready) {
+        .task(id: [engine.phase == .ready, isPageShown]) {
+            guard isPageShown else { return }
             await engine.measure()
             while !Task.isCancelled {
                 await engine.refresh(games: store.games, settings: preferences.values)
@@ -429,6 +431,7 @@ private struct AccountSettings: View {
 
 /// Образец сам «двигает курсор», поэтому любое изменение видно сразу.
 private struct CardPreview: View {
+    @Environment(\.isPageShown) private var isPageShown
     @Environment(LibraryStore.self) private var store
     @Environment(Preferences.self) private var preferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -437,7 +440,7 @@ private struct CardPreview: View {
         if let game = store.featured {
             let style = preferences.holo
             VStack(alignment: .leading, spacing: 16) {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || (style.strength == 0 && style.tilt == 0))) { context in
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !isPageShown || (style.strength == 0 && style.tilt == 0))) { context in
                     let time = context.date.timeIntervalSinceReferenceDate
                     CoverArt(game: game, showsSpeed: true).modifier(HoloEffect(
                         pointer: CGPoint(x: 0.5 + 0.42 * cos(time * 1.1), y: 0.5 + 0.38 * sin(time * 1.1)), style: style))

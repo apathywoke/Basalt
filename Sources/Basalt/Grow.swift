@@ -11,7 +11,7 @@ struct Grow: Transition {
     static var duration = 0.38
 
     func body(content: Content, phase: TransitionPhase) -> some View {
-        content.modifier(GrowEffect(progress: phase.isIdentity ? 1 - navigator.shrink : 0, origin: navigator.localOrigin, cover: cover))
+        content.modifier(GrowEffect(progress: phase.isIdentity ? 1 : 0, origin: navigator.localOrigin, cover: cover))
     }
 }
 

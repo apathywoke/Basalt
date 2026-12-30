@@ -45,8 +45,8 @@ struct BasaltApp: App {
             }
             CommandGroup(after: .toolbar) {
                 let isLocked = store.account == nil || navigator.hasDialog || engine.launch != nil
-                Button(tr("Назад")) { navigator.goBack() }.keyboardShortcut("[").disabled(isLocked || !navigator.canGoBack)
-                Button(tr("Вперёд")) { navigator.goForward() }.keyboardShortcut("]").disabled(isLocked || !navigator.canGoForward)
+                Button(tr("Назад")) { navigator.turn(.back) }.keyboardShortcut("[").disabled(isLocked || !navigator.canGoBack)
+                Button(tr("Вперёд")) { navigator.turn(.forward) }.keyboardShortcut("]").disabled(isLocked || !navigator.canGoForward)
                 Divider()
                 Button(tr("Обновить библиотеку")) { Task { await store.reload() } }
                     .keyboardShortcut("r").disabled(store.account == nil)
