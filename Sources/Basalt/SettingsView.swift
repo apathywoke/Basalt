@@ -273,8 +273,10 @@ private struct GamesSettings: View {
         @Bindable var preferences = preferences
         Panel(title: tr("Как играть")) {
             SpeedChoice(speed: $preferences.values.speed)
-            QuietModeSwitch(speed: $preferences.values.speed)
+            FrameChoice(limit: Binding(get: { preferences.speed.frameLimit }, set: { preferences.speed.frameLimit = $0 ?? 0 }))
+            Switch(tr("Прятать Basalt во время игры"), tr("Для игр Windows, через 5 секунд после старта. Вернётся сам, когда игра закончится, а раньше его можно открыть из Dock"), $preferences.values.hidesWhilePlaying)
             Switch(tr("Показывать FPS в игре"), tr("Счётчик кадров в углу экрана"), $preferences.values.showsFrameCounter)
+            Switch(tr("Оверлей Steam в играх"), tr("Чат и друзья по Shift+Tab. Занимает лишнюю память. Подействует, когда Steam откроется заново"), $preferences.values.showsOverlay)
             Text(tr("«Баланс» и «Быстро» действуют не во всех играх. Подсказка для остальных и отдельный выбор есть на странице игры, кнопка «Настройки игры»."))
             .font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
         }
@@ -314,6 +316,7 @@ private struct GamesSettings: View {
             if showsExpert {
                 Panel(title: tr("Для знатоков")) {
                     Switch(tr("Закрывать окно Steam во время игры"), tr("Освобождает память. Steam остаётся работать в фоне"), $preferences.values.lightensSteam)
+                    Switch(tr("Не рисовать лишние кадры"), tr("Экран их всё равно не покажет, а Mac греется меньше. Для игр с DirectX 9–11"), $preferences.values.matchesScreen)
                     Switch(tr("Ускорять старые вычисления"), tr("Для игр примерно до 2012 года. Сетевые игры не затрагивает: античит принял бы это за взлом"), $preferences.values.acceleratesOldMath)
                     Switch(tr("Чёткое увеличение MetalFX"), tr("Помогает, только если игра сама рисует меньше экрана. Работает с DirectX 11"), $preferences.values.speed.upscales)
                     Switch(tr("Прятать игры без обложки"), tr("Обычно это старые или служебные записи"), $preferences.values.hidesCoverless)
@@ -379,6 +382,7 @@ private struct GeneralSettings: View {
         }
         // Человек мог сходить в настройки Mac и вернуться.
         .task(id: scenePhase) { await Notices.shared.look() }
+        DiagnosticsPanel()
         JournalPanel()
     }
 }

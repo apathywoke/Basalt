@@ -340,13 +340,25 @@ struct Settings: Codable, Equatable {
     var speed = SpeedProfile()
     var gameSpeed: [Int: SpeedProfile] = [:]
     var lightensSteam = true
+    /// Прятать Basalt, пока идёт игра.
+    var hidesWhilePlaying = true
     /// Раз в день спрашивать у GitHub, есть ли новая версия.
     var checksUpdates = true
     /// Журнал работы на этом Mac. Никуда не отправляется.
     var keepsJournal = true
+    var basicDiagnostics = true
+    var extendedDiagnostics = false
     var notifiesDownloads = true
     var showsFrameCounter = false
     var acceleratesOldMath = true
+    /// Кадров не больше, чем показывает экран.
+    var matchesScreen = true
+    /// Игры, которым старый DirectX в один поток не подошёл.
+    /// DirectX 9 в одном потоке: лёгким играм помогает, тяжёлые может замедлить, поэтому включает человек.
+    var calmGames: Set<Int> = []
+    var frameLimits: [Int: Int] = [:]
+    var showsOverlay = false
+    var launchArguments: [Int: String] = [:]
     /// Игры, для которых ускорение старых вычислений выключено вручную.
     var plainMathGames: Set<Int> = []
     /// Режим DirectX 12, выбранный вручную. Остальным играм он включается по требованиям из магазина.
@@ -365,7 +377,23 @@ struct Settings: Codable, Equatable {
         }
     }
 
-    func speed(of game: Int) -> SpeedProfile { gameSpeed[game] ?? speed }
+    /// Картинка и предел кадров для игры выбираются отдельно: чего она не меняла, то берёт из общих настроек.
+    func speed(of game: Int) -> SpeedProfile {
+        var profile = gameSpeed[game] ?? speed
+        profile.frameLimit = frameLimit(of: game) ?? speed.frameLimit
+        return profile
+    }
+
+    /// Свой предел кадров игры. 0: сколько показывает экран, даже если в общих настройках выбрано другое.
+    func frameLimit(of game: Int) -> Int? { frameLimits[game] }
+
+    /// До 0.1.22 предел («Тихий режим») хранился вместе с картинкой. Переносим его один раз, чтобы у игр ничего не поменялось.
+    private mutating func moveFrameLimits() {
+        for (game, profile) in gameSpeed {
+            if profile.frameLimit > 0 || speed.frameLimit > 0 { frameLimits[game] = profile.frameLimit }
+            gameSpeed[game]?.frameLimit = 0
+        }
+    }
 
     static func hasLanguage(_ data: Data) -> Bool {
         ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["language"] != nil
@@ -386,7 +414,9 @@ struct Settings: Codable, Equatable {
             if let data = try? JSONSerialization.data(withJSONObject: attempt),
                (try? JSONDecoder().decode(Settings.self, from: data)) != nil { merged = attempt }
         }
-        return (try? JSONSerialization.data(withJSONObject: merged)).flatMap { try? JSONDecoder().decode(Settings.self, from: $0) }
+        guard var settings = (try? JSONSerialization.data(withJSONObject: merged)).flatMap({ try? JSONDecoder().decode(Settings.self, from: $0) }) else { return nil }
+        if saved["frameLimits"] == nil { settings.moveFrameLimits() }
+        return settings
     }
 }
 
@@ -495,6 +525,9 @@ final class Preferences {
     func reset() {
         var fresh = Settings()
         (fresh.favorites, fresh.hiddenGames, fresh.plainMathGames, fresh.gameSpeed, fresh.directX12Games, fresh.language, fresh.keepsJournal, fresh.checksUpdates, fresh.folders) = (values.favorites, values.hiddenGames, values.plainMathGames, values.gameSpeed, values.directX12Games, values.language, values.keepsJournal, values.checksUpdates, values.folders)
+        (fresh.basicDiagnostics, fresh.extendedDiagnostics) = (values.basicDiagnostics, values.extendedDiagnostics)
+        (fresh.calmGames, fresh.frameLimits, fresh.launchArguments, fresh.showsOverlay, fresh.hidesWhilePlaying, fresh.lightensSteam) = (values.calmGames, values.frameLimits, values.launchArguments, values.showsOverlay, values.hidesWhilePlaying, values.lightensSteam)
+        fresh.matchesScreen = values.matchesScreen
         removeWallpaper()
         values = fresh
     }

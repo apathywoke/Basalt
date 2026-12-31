@@ -1413,9 +1413,9 @@ Deine Bibliothek
 Makes text over the background easier to read
 Text auf dem Hintergrund ist leichter lesbar
 
-Тихий режим
-Quiet mode
-Leiser Modus
+Кадров в секунду
+Frames per second
+Bilder pro Sekunde
 
 Только Windows
 Windows only
@@ -2380,5 +2380,141 @@ Der Download geht weiter
 Ставлю на паузу
 Pausing
 Wird pausiert
+
+Не рисовать лишние кадры
+Skip frames your screen cannot show
+Keine überflüssigen Bilder berechnen
+
+Экран их всё равно не покажет, а Mac греется меньше. Для игр с DirectX 9–11
+You would never see them, and your Mac stays cooler. For DirectX 9–11 games
+Der Bildschirm zeigt sie ohnehin nicht, und der Mac bleibt kühler. Für Spiele mit DirectX 9–11
+
+Меньше нагрузки на Mac
+Less load on your Mac
+Weniger Last für den Mac
+
+Для простых игр с DirectX 9 и старше. Тяжёлые игры могут стать медленнее
+For simple games with DirectX 9 and older. Heavy games may get slower
+Für einfache Spiele mit DirectX 9 und älter. Anspruchsvolle Spiele können langsamer werden
+
+Прятать Basalt во время игры
+Hide Basalt while you play
+Basalt beim Spielen ausblenden
+
+Для игр Windows, через 5 секунд после старта. Вернётся сам, когда игра закончится, а раньше его можно открыть из Dock
+For Windows games, 5 seconds after the start. It comes back when the game ends, or open it from the Dock sooner
+Bei Windows-Spielen, 5 Sekunden nach dem Start. Nach dem Spiel kommt es zurück, früher öffnest du es über das Dock
+
+Оверлей Steam в играх
+Steam overlay in games
+Steam-Overlay in Spielen
+
+Чат и друзья по Shift+Tab. Занимает лишнюю память. Подействует, когда Steam откроется заново
+Chat and friends on Shift+Tab. Uses extra memory. Takes effect when Steam is opened again
+Chat und Freunde mit Umschalt+Tab. Braucht zusätzlichen Speicher. Gilt, sobald Steam neu geöffnet wird
+
+Параметры запуска
+Launch options
+Startoptionen
+
+Например, -windowed
+For example, -windowed
+Zum Beispiel -windowed
+
+Для этой игры проверенных подсказок пока нет.
+No tested suggestions for this game yet.
+Für dieses Spiel gibt es noch keine geprüften Vorschläge.
+
+В окне
+Windowed
+Im Fenster
+
+Без заставки
+Skip the intro
+Ohne Vorspann
+
+Через DirectX 11
+Use DirectX 11
+Mit DirectX 11
+
+Картинка поменьше, кадров больше
+Smaller picture, more frames
+Kleineres Bild, mehr Bilder pro Sekunde
+
+Диагностика
+Diagnostics
+Diagnose
+
+Базовая
+Basic
+Basis
+
+Какая игра шла, её FPS, вылеты и ошибки Basalt и Steam. Без имени аккаунта и почты
+Which game ran, its FPS, crashes, and Basalt and Steam errors. No account name or email
+Welches Spiel lief, FPS, Abstürze und Fehler von Basalt und Steam. Ohne Kontonamen und E-Mail
+
+Расширенная
+Extended
+Erweitert
+
+Помогает понять, почему падают кадры: нагрев, память, процессор. При ошибке добавляет последние записи журнала
+Helps find why frames drop: heat, memory, processor. After an error it adds the latest log entries
+Hilft zu verstehen, warum die Bildrate einbricht: Hitze, Speicher, Prozessor. Bei Fehlern kommen die letzten Protokolleinträge dazu
+
+Всё остаётся на этом Mac
+Everything stays on this Mac
+Alles bleibt auf diesem Mac
+
+Никуда не отправляется. Каждую запись можно посмотреть
+Nothing is sent anywhere. You can view every record
+Nichts wird gesendet. Du kannst jeden Eintrag ansehen
+
+Посмотреть
+View
+Ansehen
+
+Что записано
+What is recorded
+Was gespeichert ist
+
+Здесь всё целиком, ничего не спрятано. Записи старше 30 дней удаляются сами.
+This is everything, nothing is hidden. Records older than 30 days are deleted automatically.
+Hier steht alles, nichts ist versteckt. Einträge, die älter als 30 Tage sind, werden automatisch gelöscht.
+
+Пока пусто. Записи появятся после игры или ошибки.
+Nothing yet. Records appear after a game or an error.
+Noch leer. Einträge erscheinen nach einem Spiel oder einem Fehler.
+
+Ошибка Basalt или Steam
+Basalt or Steam error
+Fehler in Basalt oder Steam
+
+Как экран
+Match the screen
+Wie der Bildschirm
+
+{1} кадров в секунду
+{1} frames per second
+{1} Bilder pro Sekunde
+
+Не больше {1}: столько показывает экран
+Up to {1}, as many as the screen shows
+Höchstens {1}, so viele zeigt der Bildschirm
+
+Без предела
+No limit
+Ohne Grenze
+
+Экран показывает до {1}, поэтому разницы не будет, а Mac нагреется сильнее
+The screen shows up to {1}, so you won't see a difference and the Mac gets warmer
+Der Bildschirm zeigt bis zu {1}. Du siehst keinen Unterschied, aber der Mac wird wärmer
+
+Не больше {1}. Это предел, быстрее от него игра не станет
+Up to {1}. This is a limit, it doesn't make the game faster
+Höchstens {1}. Das ist eine Grenze, schneller wird das Spiel dadurch nicht
+
+Для игр с DirectX 12 предел кадров выбирай в настройках самой игры.
+For DirectX 12 games, set the frame limit in the game's own settings.
+Bei Spielen mit DirectX 12 stellst du die Grenze im Spiel selbst ein.
 """#
 }

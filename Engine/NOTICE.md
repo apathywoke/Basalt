@@ -4,12 +4,13 @@ The code in `Engine/` is licensed under the GNU Lesser General Public License, v
 
 ## Modified Wine files
 
-`dx12/ntdll.so` and `dx12/ntdll.dll` are built from Wine 11.23 with the staging patches, plus the changes in this folder:
+`dx12/ntdll.so` is built from the Wine 11.23 source. `dx12/ntdll.dll` is taken from a prebuilt Wine Staging 11.23. Both carry the changes in this folder:
 
 - Wine source: https://dl.winehq.org/wine/source/11.x/wine-11.23.tar.xz
-- Staging patches: https://github.com/wine-staging/wine-staging/tree/v11.23
+- Staging patches, for `ntdll.dll`: https://github.com/wine-staging/wine-staging/tree/v11.23
+- Prebuilt Wine Staging, for `ntdll.dll`: https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.23
 - Our changes: [wine-d3dmetal.patch](wine-d3dmetal.patch) for `ntdll.so`, [patch-ntdll.py](patch-ntdll.py) for `ntdll.dll`
-- Build commands: [README.md](README.md), section "DirectX 12"
+- Build commands and checksums: [README.md](README.md), sections "DirectX 12" and "Готовые файлы"; [dx12/SHA256SUMS](dx12/SHA256SUMS)
 
 Wine is copyright (c) 1993-2026 the Wine project authors.
 

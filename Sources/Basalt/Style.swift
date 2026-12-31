@@ -86,6 +86,7 @@ struct Dialog<Content: View>: View {
                 .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false) } // Рамка поверх кнопок иначе крадёт щелчок ровно по своей средней линии.
                 .shadow(color: .black.opacity(0.5), radius: 40, y: 12)
                 .accessibilityAddTraits(.isModal)
+                .padding(.vertical, 16)
         }
     }
 }

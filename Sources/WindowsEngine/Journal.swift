@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Журнал работы Basalt: короткие записи о том, что программа делала и что не получилось.
@@ -16,9 +17,9 @@ public final class Journal: @unchecked Sendable {
     // Дальше всё меняется только в своей очереди.
     private var folder: URL
     private var handle: FileHandle?
-    private var written = 0
     private var enabled = false
     private var secrets: Set<String> = []
+    private var listener: (@Sendable (String, String, String?) -> Void)?
     private let clock: DateFormatter = {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
@@ -64,7 +65,24 @@ public final class Journal: @unchecked Sendable {
 
     public func warn(_ area: String, _ text: String) { note(area, text, .warning) }
 
+    /// Последние записи о том, что было перед ошибкой. Личное из них уже вырезано.
+    public func tail(_ count: Int) -> [String] {
+        queue.sync {
+            guard enabled, let handle = try? FileHandle(forReadingFrom: file), let end = try? handle.seekToEnd() else { return [] }
+            defer { try? handle.close() }
+            try? handle.seek(toOffset: end > 16_000 ? end - 16_000 : 0)
+            return String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self).split(separator: "\n").suffix(count).map(String.init)
+        }
+    }
+
+    /// Кому ещё рассказать об ошибке: место, что случилось и номер ошибки без её текста.
+    public var onFailure: (@Sendable (_ area: String, _ text: String, _ code: String?) -> Void)? {
+        get { queue.sync { listener } }
+        set { queue.sync { listener = newValue } }
+    }
+
     public func fail(_ area: String, _ text: String, _ error: Error? = nil) {
+        onFailure?(area, text, error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" })
         note(area, error.map { "\(text): \(Self.describe($0))" } ?? text, .error)
     }
 
@@ -92,21 +110,40 @@ public final class Journal: @unchecked Sendable {
         let line = "\(clock.string(from: date)) \(level.rawValue)\(area): \(redact(text).replacingOccurrences(of: "\n", with: " ⏎ "))\n"
         let data = Data(line.utf8)
         do { try handle.write(contentsOf: data) } catch { return close() }
-        written += data.count
-        if written > Self.sizeLimit {
-            close()
-            try? FileManager.default.removeItem(at: older)
-            try? FileManager.default.moveItem(at: file, to: older)
-        }
+        if size(of: handle) > Self.sizeLimit { turnPage() }
     }
 
     private func openFile() -> FileHandle? {
-        if let handle { return handle }
+        if let handle {
+            if isCurrent(handle) { return handle }
+            close()
+        }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
-        handle = try? FileHandle(forWritingTo: file)
-        written = Int((try? handle?.seekToEnd()) ?? 0)
+        // Бывает открыто две копии Basalt, например старая и новая. С O_APPEND каждая строка целиком встаёт в конец файла,
+        // а не поверх того, что тем временем дописала другая копия.
+        let descriptor = open(file.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o644)
+        handle = descriptor < 0 ? nil : FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         return handle
+    }
+
+    /// Другая копия Basalt могла начать новый файл, а этот уже отложить.
+    private func isCurrent(_ handle: FileHandle) -> Bool {
+        var own = stat(), now = stat()
+        return fstat(handle.fileDescriptor, &own) == 0 && stat(file.path, &now) == 0 && own.st_ino == now.st_ino && own.st_dev == now.st_dev
+    }
+
+    private func size(of handle: FileHandle) -> Int {
+        var own = stat()
+        return fstat(handle.fileDescriptor, &own) == 0 ? Int(own.st_size) : 0
+    }
+
+    /// Журнал полон: откладываем его и начинаем новый. Замок нужен, чтобы вторая копия не отложила следом почти пустой файл.
+    private func turnPage() {
+        let lock = open(folder.path, O_RDONLY | O_CLOEXEC)
+        if lock >= 0 { flock(lock, LOCK_EX) }
+        defer { if lock >= 0 { Darwin.close(lock) } }
+        if let handle, isCurrent(handle) { rename(file.path, older.path) }
+        close()
     }
 
     private func close() {

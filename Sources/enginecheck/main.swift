@@ -19,6 +19,14 @@ var failures = 0
 
 switch arguments.first {
 case "unit":
+    checkValveSignature(check)
+    checkTrace(check)
+    check("параметры запуска делятся как в Windows", LaunchArguments.split(#"-windowed  +map "my map" %command% -w 1280"#) == ["-windowed", "+map", "my map", "-w", "1280"] && LaunchArguments.split("  ").isEmpty)
+    let tipped = LaunchArguments.toggle("-w 1280 -h 832", in: "-novid")
+    check("подсказка включается и убирается, не трогая своё", tipped == "-novid -w 1280 -h 832" && LaunchArguments.contains("-w 1280 -h 832", in: tipped) && LaunchArguments.toggle("-w 1280 -h 832", in: tipped) == "-novid" && LaunchArguments.toggle("-novid", in: #"-novid +map "my map""#) == #"+map "my map""#)
+    check("из общего списка проходят только простые ключи", ["-novid", "-nologo", "-ResX=1280 -ResY=832", "-screen-width 1280"].allSatisfy(LaunchArguments.isSafe)
+        && !["calc.exe", "-x C:\\a.exe", "-x http://a.b", "+exec evil", "+connect 1.2.3.4", "-a;b", "-a \"b\"", "", "-insecure", "-a|b"].contains(where: LaunchArguments.isSafe))
+    check("свои параметры в журнал не попадают", WindowsSteam.described(["-silent", "-applaunch", "10", "+name", "Иван"]) == "-silent -applaunch 10 и своих параметров: 2" && WindowsSteam.described(["-applaunch", "10"]) == "-applaunch 10")
     check("вход выполнен", WindowsSteam.connectionState(in: "[2026-12-28 21:35:30] [Connected, 0, 7] a\n[2026-12-28 21:35:31] [Logged On, 4, 7] [U:1:1] b\n[2026-12-28 21:35:32] IPv6 [x] test\n") == "Logged On")
     check("вход закончился", WindowsSteam.connectionState(in: "[t] [Logged On, 4, 7] b\r\n[t] [Logged Off, 0, 0] c\r\n") == "Logged Off")
     check("пустой журнал", WindowsSteam.connectionState(in: "") == nil)
@@ -36,18 +44,23 @@ case "unit":
     try? FileManager.default.removeItem(at: log)
     let home = EngineHome(), copy = URL.temporaryDirectory.appending(path: "basalt-wow64-\(UUID().uuidString).dll")
     // Нетронутый файл достаём из архива Wine один раз и держим рядом со сборкой.
-    let sample = URL(filePath: ".build/samples/wow64cpu.dll")
-    if !FileManager.default.fileExists(atPath: sample.path) {
+    let sample = URL(filePath: ".build/samples/wow64cpu.dll"), wineArchive = home.downloads.appending(path: EngineInstaller.components[0].file)
+    if !FileManager.default.fileExists(atPath: sample.path), FileManager.default.fileExists(atPath: wineArchive.path) {
         try FileManager.default.createDirectory(at: sample.deletingLastPathComponent(), withIntermediateDirectories: true)
         let tar = Process()
         tar.executableURL = URL(filePath: "/usr/bin/tar")
-        tar.arguments = ["-xf", home.downloads.appending(path: EngineInstaller.components[0].file).path, "-C", sample.deletingLastPathComponent().path, "--strip-components", "7", "Wine Staging.app/Contents/Resources/wine/lib/wine/x86_64-windows/wow64cpu.dll"]
+        tar.arguments = ["-xf", wineArchive.path, "-C", sample.deletingLastPathComponent().path, "--strip-components", "7", "Wine Staging.app/Contents/Resources/wine/lib/wine/x86_64-windows/wow64cpu.dll"]
         _ = try await tar.finish(within: 60)
     }
-    try FileManager.default.copyItem(at: sample, to: copy)
-    try Wow64Patch.apply(to: copy)
-    check("правка Rosetta совпадает с проверенной", try Data(contentsOf: copy).sha256 == Wow64Patch.patched)
-    try Wow64Patch.apply(to: copy)
+    // На чистом Mac, например на GitHub, архива нет. Если он есть, а файл не достался, проверка падает как прежде.
+    if FileManager.default.fileExists(atPath: sample.path) || FileManager.default.fileExists(atPath: wineArchive.path) {
+        try FileManager.default.copyItem(at: sample, to: copy)
+        try Wow64Patch.apply(to: copy)
+        check("правка Rosetta совпадает с проверенной", try Data(contentsOf: copy).sha256 == Wow64Patch.patched)
+        try Wow64Patch.apply(to: copy)
+    } else {
+        print("ПРОПУСК правка Rosetta совпадает с проверенной: на этом Mac нет архива Wine")
+    }
     try Data("другой файл".utf8).write(to: copy)
     check("незнакомый файл не меняется", (try? Wow64Patch.apply(to: copy)) == nil && (try? Data(contentsOf: copy)) == Data("другой файл".utf8))
     try? FileManager.default.removeItem(at: copy)
@@ -140,7 +153,7 @@ case "unit":
     [2026-12-29 22:47:16] AppID 223710 no longer tracking PID 1452, exit code 0
     [2026-12-29 22:47:16] Remove 223710 from running list
     """
-    let calendar = Calendar.current
+    let calendar = Calendar(identifier: .gregorian)
     func moment(_ hour: Int, _ minute: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: hour, minute: minute))! }
     check("коды выхода своей игры и только с её начала", WindowsSteam.exitCodes(in: exits, id: 223710, since: moment(21, 40)) == [-1_073_741_819, 0] && WindowsSteam.exitCodes(in: exits, id: 223710, since: moment(22, 0)) == [0])
     check("падение отличается от обычного выхода", [-1_073_741_819, 3_221_225_477, 3, 0xE06D_7363, 0x8000_0003].allSatisfy(WindowsSteam.isCrash) && ![0, 1, -1, 7, 255, 0xC000_013A].contains(where: WindowsSteam.isCrash))
@@ -254,6 +267,19 @@ case "unit":
     for index in 0..<9000 { journal.note("проверка", "строка \(index) " + String(repeating: "а", count: 60)) }
     let big = read(), old = (try? String(contentsOf: pages.appending(path: "basalt.old.log"), encoding: .utf8)) ?? ""
     check("журнал не растёт бесконечно", big.contains("строка 8999") && !old.isEmpty && old.utf8.count + big.utf8.count < 2_100_000)
+    // Открыты две копии Basalt: пишут в один журнал вперемешку, и он переполняется на ходу.
+    let shared = diary.appending(path: "Shared"), copies = [Journal(folder: shared), Journal(folder: shared)]
+    for copy in copies { copy.isOn = true }
+    for index in 0..<9000 {
+        copies[index % 2].note("проверка", "копия \(index) " + String(repeating: "б", count: 40 + index % 30))
+        if index % 100 == 0 { for copy in copies { copy.flush() } }
+    }
+    for copy in copies { copy.flush() }
+    let both = ["basalt.old.log", "basalt.log"].map { (try? Data(contentsOf: shared.appending(path: $0))) ?? Data() }
+    let entries = both.flatMap { String(decoding: $0, as: UTF8.self).split(separator: "\n") }
+    let numbers = entries.compactMap { line in line.range(of: "копия ").flatMap { Int(line[$0.upperBound...].prefix { $0.isNumber }) } }
+    let whole = entries.allSatisfy { $0.hasPrefix("20") && $0.hasSuffix("б") && !$0.contains("\u{FFFD}") }
+    check("две копии Basalt не портят журнал друг другу: строк \(entries.count)", whole && numbers.count == entries.count && Set(numbers).count == numbers.count && Set(numbers).isSuperset(of: 5000..<9000) && both.allSatisfy { $0.count < 1_010_000 })
     let crash = diary.appending(path: "Basalt-1.ips")
     try "{\"crashReporterKey\" : \"AAAA-1\", \"path\":\"/Users/ivan/x\", \"reason\":\"SIGTRAP\"}".write(to: crash, atomically: true, encoding: .utf8)
     try "ошибка графики в /Users/ivan/game".write(to: pages.appending(path: "game_d3d11.log"), atomically: true, encoding: .utf8)

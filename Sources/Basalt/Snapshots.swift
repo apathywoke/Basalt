@@ -78,24 +78,54 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         engine.update(status: signedIn(playing: "inside"), installs: installed, folders: folders, now: now + 10)
         engine.update(status: signedIn(), installs: installed, folders: folders, now: now + 900)
         check("обычный выход из игры", engine.state(of: game) == .ready)
-        check("ускорение для одиночной игры", engine.options(store.games, Settings()) == ["INSIDE": "x87"])
+        let rate = engine.screenRate
+        engine.screenRate = { 60 }
+        var free = Settings()
+        free.matchesScreen = false
+        free.frameLimits[game.id] = 30
+        check("кадров не больше, чем у экрана, а тихий режим важнее", engine.options(store.games, Settings()) == ["INSIDE": "x87 fps=60 trace"] && engine.options(store.games, free) == ["INSIDE": "x87 fps=30 trace"])
+        var chosen = Settings()
+        chosen.frameLimits[game.id] = 120
+        check("предел игры доходит до движка, другие игры не задеты", engine.options(store.games, chosen) == ["INSIDE": "x87 fps=120 trace"] && chosen.speed(of: -1).frameLimit == 0)
+        chosen.speed.frameLimit = 30
+        check("предел игры важнее общего", chosen.speed(of: game.id).frameLimit == 120 && chosen.speed(of: -1).frameLimit == 30)
+        chosen.gameSpeed[game.id] = SpeedProfile(size: .fast)
+        chosen.frameLimits[game.id] = nil
+        check("своя картинка общий предел не отменяет", chosen.speed(of: game.id) == SpeedProfile(size: .fast, frameLimit: 30))
+        let old = #"{"speed":{"size":"full","frameLimit":30,"upscales":false},"gameSpeed":{"1":{"size":"full","frameLimit":0,"upscales":false},"2":{"size":"fast","frameLimit":30,"upscales":false}}}"#
+        let moved = Settings.decode(Data(old.utf8))
+        check("тихий режим из прошлой версии переносится", moved?.frameLimits == [1: 0, 2: 30] && moved?.speed(of: 1).frameLimit == 0 && moved?.speed(of: 3).frameLimit == 30 && moved?.gameSpeed[2]?.size == .fast)
+        check("подсказка честная", FrameChoice.hint(120, screen: 60, matchesScreen: true).contains("60") && FrameChoice.hint(0, screen: 60, matchesScreen: true).contains("60")
+            && FrameChoice.hint(120, screen: 120, matchesScreen: true) != FrameChoice.hint(120, screen: 60, matchesScreen: true) && FrameChoice.hint(0, screen: 60, matchesScreen: false) == tr("Без предела"))
+        free.calmGames = [game.id]
+        check("один поток DirectX 9 включается для игры", engine.options(store.games, free) == ["INSIDE": "x87 calm fps=30 trace"] && (try? JSONEncoder().encode(free)).flatMap(Settings.decode) == free)
+        engine.screenRate = { 0 }
+        defer { engine.screenRate = rate }
+        check("ускорение для одиночной игры", engine.options(store.games, Settings()) == ["INSIDE": "x87 trace"])
+        var silent = Settings()
+        silent.keepsJournal = false
+        silent.extendedDiagnostics = true
+        check("причины записываются для журнала или расширенной диагностики", engine.options(store.games, silent)["INSIDE"]?.hasSuffix("trace") == true)
+        silent.extendedDiagnostics = false
+        check("не нужны никому: движок ничего лишнего не пишет", engine.options(store.games, silent)["INSIDE"]?.contains("trace") == false)
         var manual = Settings()
         manual.plainMathGames = [game.id]
-        check("ускорение выключается вручную", engine.options(store.games, manual) == ["INSIDE": ""])
+        check("ускорение выключается вручную", engine.options(store.games, manual) == ["INSIDE": "trace"])
         var fast = Settings()
         fast.speed = SpeedProfile(size: .fast, frameLimit: 60, upscales: true)
         fast.showsFrameCounter = true
-        check("общий профиль доходит до игры", engine.options(store.games, fast) == ["INSIDE": "x87 fps=60 fx=1.49 hud"])
-        fast.gameSpeed[game.id] = SpeedProfile(size: .full, frameLimit: 30)
-        check("профиль игры важнее общего", engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud"])
+        check("общий профиль доходит до игры", engine.options(store.games, fast) == ["INSIDE": "x87 fps=60 fx=1.49 hud trace"])
+        fast.gameSpeed[game.id] = SpeedProfile(size: .full)
+        fast.frameLimits[game.id] = 30
+        check("профиль игры важнее общего", engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud trace"])
         check("профили сохраняются", (try? JSONEncoder().encode(fast)).flatMap(Settings.decode) == fast)
         check("старый профиль без тихого режима", !(fast.speed.frameLimit == 30) && fast.speed(of: game.id).frameLimit == 30)
         engine.requiredDirectX = { $0 == game.id ? 12 : 11 }
-        check("без файлов Apple режим DirectX 12 не включается", !engine.usesDirectX12(game, fast) && engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud"])
+        check("без файлов Apple режим DirectX 12 не включается", !engine.usesDirectX12(game, fast) && engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud trace"])
         engine.preview(.ready("3.0"))
-        check("игра с DirectX 12 получает свой режим", engine.options(store.games, fast) == ["INSIDE": "dx12 hud"])
+        check("игра с DirectX 12 получает свой режим", engine.options(store.games, fast) == ["INSIDE": "dx12 hud trace"])
         fast.directX12Games[game.id] = false
-        check("режим DirectX 12 выключается вручную", engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud"])
+        check("режим DirectX 12 выключается вручную", engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud trace"])
         engine.requiredDirectX = { _ in nil }
         fast.directX12Games[game.id] = true
         check("и включается вручную", engine.usesDirectX12(game, fast) && (try? JSONEncoder().encode(fast)).flatMap(Settings.decode) == fast)
@@ -106,7 +136,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         checkQueue(store, game, check)
         if let online = store.games.first(where: { $0.id == 550 }) {
             engine.update(status: signedIn(), installs: [550: .installed], folders: [550: "Left 4 Dead 2"], now: now)
-            check("сетевая игра с VAC не ускоряется", online.antiCheat == .vac && engine.options(store.games, Settings()) == ["Left 4 Dead 2": ""])
+            check("сетевая игра с VAC не ускоряется", online.antiCheat == .vac && engine.options(store.games, Settings()) == ["Left 4 Dead 2": "trace"])
         }
         if let guarded = store.games.first(where: { $0.id == 1172470 }) {
             check("игра с EasyAntiCheat заблокирована", engine.state(of: guarded) == .blocked)
@@ -241,6 +271,115 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         try? await Task.sleep(for: .milliseconds(800))
         check("вторая боковая кнопка: вперёд", navigator.screen == .settings)
         navigator.restart(at: .home)
+    }
+
+    /// Базовая диагностика не содержит лишнего, расширенная содержит причины, выключение стирает собранное.
+    private static func checkDiagnostics(_ check: (String, Bool) -> Void) async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "diagnostics-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "records.json"), home = EngineHome(root: folder), steam = WindowsSteam(home: home), now = Date()
+        let played = folder.appending(path: "Played")
+        try? FileManager.default.createDirectory(at: played, withIntermediateDirectories: true)
+        func session() -> PlayedSession? {
+            try? "Limbo\t1798573965\t600\t590000\t35000\t29\n".write(to: played.appending(path: "999991.txt"), atomically: true, encoding: .utf8)
+            try? (1...12).map { "\($0 * 10)\t600\t10000\t20\t90\t50\t25\t900\t1000\t1\t0\t0\n" }.joined().write(to: played.appending(path: "999991.trace"), atomically: true, encoding: .utf8)
+            return steam.takeSessions().first
+        }
+        guard let first = session(), let second = session() else { return check("запись игры с подробностями читается", false) }
+        check("подробности читаются и убираются", first.trace.samples.count == 12 && (try? FileManager.default.contentsOfDirectory(atPath: played.path))?.isEmpty == true)
+        let base = Diagnostics(file: file)
+        base.played(10, first, mode: "calm")
+        check("выключенная ничего не пишет", base.records.isEmpty)
+        base.set(.basic)
+        base.failed("Steam", "не запускается", "NSPOSIXErrorDomain 2"); base.failed("Steam", "не запускается", "NSPOSIXErrorDomain 2")
+        check("одинаковые ошибки складываются", base.records.count == 1 && base.records.first?.times == 2)
+        base.ended(10, "crashed", codes: [3], now: now); base.played(10, first, mode: "calm", now: now + 3)
+        check("вылет и кадры попадают в одну запись", base.records.count == 2 && base.records.last?.ending == "crashed" && base.records.last?.fps == 59)
+        check("в базовой нет подробностей", base.records.allSatisfy { $0.details == nil } && !Diagnostics.text(base.records[1]).contains("calm"))
+        base.began(10); base.ended(10, "crashed", now: now + 5)
+        check("второй вылет подряд не теряется", base.records.count == 3)
+        base.set(.extended)
+        base.played(10, second, mode: "calm", now: now + 500)
+        check("в расширенной есть причины", base.records.count == 4 && base.records.last?.details?.usualFPS == 60 && base.records.last?.details?.samples?.count == 12 && base.records.last?.details?.mode == "calm")
+        Diagnostics.flush()
+        let again = Diagnostics(file: file)
+        again.set(.extended)
+        check("записи помнятся", again.records == base.records)
+        again.set(.basic)
+        check("вернулись к базовой: подробности стёрты", again.records.count == 4 && again.records.allSatisfy { $0.details == nil })
+        again.set(.off); Diagnostics.flush()
+        check("выключили: всё стёрто", again.records.isEmpty && !FileManager.default.fileExists(atPath: file.path))
+        again.set(.basic)
+        for number in 0..<250 { again.failed("проверка", "\(number)", nil) }
+        check("записей не больше двухсот", again.records.count == Diagnostics.limit)
+        check("старые записи удаляются", { Diagnostics.flush(); let late = Diagnostics(file: file); late.set(.basic, now: now + 40 * 86_400); return late.records.isEmpty }())
+        let settings = Settings()
+        check("по умолчанию базовая включена, расширенная выключена", settings.basicDiagnostics && !settings.extendedDiagnostics && Diagnostics.level(settings) == .basic)
+        check("проверки не трогают настоящие записи", Diagnostics.shared.level == .off)
+    }
+
+    /// Подсказки параметров запуска: общие, из списка и то, что из плохого списка ничего не проходит.
+    private static func checkTips(_ check: (String, Bool) -> Void) async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "tips-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "tips.json"), tips = Tips(file: file, bundled: nil)
+        var asked: [URL] = []
+        tips.fetch = { url in
+            asked.append(url)
+            return Data(#"{"version":2,"games":{"10":[{"arguments":"-nojoy","en":"No joystick"},{"arguments":"+exec evil","en":"Bad"},{"arguments":"-x http://a.b","en":"Bad"}]}}"#.utf8)
+        }
+        check("без списка есть общие подсказки", !tips.tips(for: 10, kind: .goldSource).isEmpty && tips.tips(for: 10, kind: nil).isEmpty)
+        await tips.refresh(); await tips.refresh()
+        check("список скачивается целиком и раз в сутки", asked == [Tips.source])
+        check("опасное из списка отброшено", tips.tips(for: 10, kind: nil).map(\.arguments) == ["-nojoy"])
+        check("список помнится", Tips(file: file, bundled: nil).tips(for: 10, kind: nil).count == 1)
+        tips.fetch = { _ in Data("<html>".utf8) }
+        await tips.refresh(now: Date().addingTimeInterval(90_000))
+        check("испорченный ответ список не портит", tips.tips(for: 10, kind: nil).count == 1)
+        check("все общие подсказки сами проходят проверку", [GameKind.unity, .source, .goldSource, .unreal].allSatisfy { kind in tips.tips(for: 0, kind: kind).allSatisfy { LaunchArguments.isSafe($0.arguments) } })
+        var settings = Settings()
+        settings.launchArguments[10] = "-novid"
+        settings.showsOverlay = true
+        let saved = (try? JSONEncoder().encode(settings)).flatMap(Settings.decode)
+        check("параметры и оверлей сохраняются", saved?.launchArguments == [10: "-novid"] && saved?.showsOverlay == true)
+        let preferences = freshPreferences()
+        preferences.launchArguments[10] = "-novid"
+        preferences.frameLimits[10] = 30
+        preferences.reset()
+        check("сброс вида параметры не трогает", preferences.launchArguments == [10: "-novid"] && preferences.frameLimits == [10: 30])
+    }
+
+    /// Basalt прячется на время игры и возвращается, но только если спрятался сам.
+    private static func checkHiding(_ check: (String, Bool) -> Void) async {
+        let hiding = Hiding()
+        var isHidden = false, log = ""
+        hiding.hide = { isHidden = true; log += "h" }
+        hiding.show = { isHidden = false; log += "s" }
+        hiding.isHidden = { isHidden }
+        let short = Duration.milliseconds(60)
+        func pause() async { try? await Task.sleep(for: .milliseconds(160)) }
+        let late = Hiding()
+        (late.hide, late.show, late.isHidden) = ({ log += "x" }, {}, { false })
+        late.update(isPlaying: true, after: short); await pause()
+        check("открыли Basalt посреди игры: не прячется", log.isEmpty)
+        hiding.update(isPlaying: false)
+        hiding.update(isPlaying: true, after: short); hiding.update(isPlaying: false); await pause()
+        check("игра закрылась раньше пяти секунд: Basalt не мелькает", log.isEmpty)
+        hiding.update(isPlaying: true, after: short); await pause(); hiding.update(isPlaying: false)
+        check("прячется на время игры и возвращается", log == "hs")
+        isHidden = true
+        hiding.update(isPlaying: true, after: short); await pause(); hiding.update(isPlaying: false)
+        check("спрятал сам человек: не показываем", log == "hs" && isHidden)
+        isHidden = false
+        hiding.update(isPlaying: true, after: short); await pause(); isHidden = false; hiding.update(isPlaying: false)
+        check("открыл Basalt посреди игры: больше не прячем", log == "hsh")
+        for _ in 0..<3 { hiding.update(isPlaying: false) }
+        hiding.update(isPlaying: true, after: short); await pause(); hiding.callAttention()
+        check("игра зависла: Basalt показывается", log == "hshhs" && !isHidden)
+        hiding.update(isPlaying: false)
+        hiding.isOn = false
+        hiding.update(isPlaying: true, after: short); await pause()
+        check("скрытие выключается", log == "hshhs")
     }
 
     /// Сама замена программы проверяется отдельно: scripts/check-updates.sh.
@@ -1152,6 +1291,8 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
 
     /// Меню с папками, страница папки, история и поиск на трёх языках.
     static func runMenu(into folder: URL) {
+        // --menu <папка> [языки и экраны]: разные языки можно снимать одновременно.
+        let only = CommandLine.arguments.drop { $0 != "--menu" }.dropFirst(2)
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         Task {
@@ -1164,23 +1305,40 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.preview(.ready)
             engine.update(status: signedIn(), installs: [48000: .installed], folders: [48000: "Limbo"], sizes: [48000: 103_683_209])
             preferences.tilt = 0
+            let all = AppLanguage.allCases.map(\.rawValue), languages = only.filter(all.contains), names = only.filter { !all.contains($0) }
+            // Игра на движке GoldSrc, чтобы были видны подсказки.
+            let fake = EngineHome(root: .temporaryDirectory.appending(path: "basalt-no-engine-\(ProcessInfo.processInfo.processIdentifier)")).gameFolder("Shot")
+            try? FileManager.default.createDirectory(at: fake, withIntermediateDirectories: true)
+            for file in ["hw.dll", "sw.dll"] { try? Data().write(to: fake.appending(path: file)) }
             let games = store.visible(.all, sort: .playtime, settings: preferences.values).map(\.id)
             let horror = Folder(name: "Хорроры", symbol: "moon", games: Array(games.prefix(9))), empty = Folder(name: "С друзьями", symbol: "person.2")
             preferences.folders = [horror, empty]
             preferences.favorites = Set(games.prefix(3))
-            for language in [AppLanguage.russian, .english, .german] {
+            for language in [AppLanguage.russian, .english, .german] where languages.isEmpty || languages.contains(language.rawValue) {
                 preferences.language = language
                 let screens: [(String, (Navigator) -> Void)] = [
                     ("home", { _ in }), ("all", { $0.show(.library(.all)) }), ("history", { $0.show(.library(.played)) }), ("folder", { $0.show(.folder(horror.id)) }),
                     ("empty", { $0.show(.folder(empty.id)) }), ("editor", { $0.show(.library(.all)); $0.folder = FolderDraft(folder: horror, isNew: false) }),
                     ("hidden", { $0.show(.library(.all)); if let game = store.games.first(where: { $0.id == 48000 }) { $0.hide(game, preferences) } }),
                     ("restore", { preferences.hiddenGames = [48000, 570]; $0.show(.settings); $0.settingsTab = .games }),
-                    ("search", { preferences.hiddenGames = []; $0.isSearching = true }), ("page", { if let game = store.games.first(where: { $0.id == 48000 }) { $0.open(game) } }),
+                    ("options", { if let game = store.games.first(where: { $0.id == 48000 }) { preferences.launchArguments[48000] = "-windowed"; engine.update(status: signedIn(), installs: [48000: .installed], folders: [48000: "Shot"], sizes: [48000: 103_683_209]); $0.options = game } }),
+                    ("diagnostics", { $0.options = nil; preferences.extendedDiagnostics = true; $0.show(.settings); $0.settingsTab = .general }),
+                    ("records", { navigator in
+                        let sample = Diagnostics(file: .temporaryDirectory.appending(path: "basalt-shot-\(ProcessInfo.processInfo.processIdentifier).json"))
+                        sample.set(.extended)
+                        sample.failed("Steam", "не запускается", "NSPOSIXErrorDomain 2") // журнал
+                        sample.ended(48000, "crashed", seconds: 240, codes: [3])
+                        Diagnostics.shared.preview(sample.records)
+                        sample.set(.off)
+                        navigator.isShowingDiagnostics = true
+                    }),
+                    ("search", { $0.options = nil; preferences.hiddenGames = []; $0.isSearching = true }), ("page", { if let game = store.games.first(where: { $0.id == 48000 }) { $0.open(game) } }),
                 ]
-                for (name, prepare) in screens {
+                for (name, prepare) in screens where names.isEmpty || names.contains(name) {
                     let navigator = Navigator()
                     prepare(navigator)
-                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 1100, height: name == "restore" ? 1500 : 760))
+                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 1100, height: name == "restore" || name == "diagnostics" ? 1500 : 760))
+                    if name == "options" { await shoot("small-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 960, height: 620)) }
                 }
             }
             preferences.language = .russian
@@ -1368,6 +1526,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             checkLoads(check)
             checkHealth(check)
             checkUpdates(check)
+            await checkHiding(check)
+            await checkTips(check)
+            await checkDiagnostics(check)
             await checkSources(store, check)
             engine.preview(EngineStore.Phase.missing)
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])

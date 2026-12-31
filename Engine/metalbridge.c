@@ -12,25 +12,33 @@
 // Здесь для вложенных окон включается тот же механизм Wine и отслеживаются перенос, место и размер.
 //
 // Подключение: DYLD_INSERT_LIBRARIES. Проверено с Wine 11.23 и DXMT 0.81.
+#include <dirent.h>
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
+#include <mach/mach.h>
+#include <mach/mach_time.h>
 #include <CoreGraphics/CGGeometry.h>
 #include <notify.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -329,7 +337,8 @@ static void count_frames(void);
 // Браузер Steam должен рисовать через Vulkan: только такую картинку Wine передаёт между процессами. Ключ
 // -cef-use-vulkan Steam теряет, когда перезапускает себя сам, и окно становится чёрным. Поэтому дописываем
 // параметры прямо в командную строку браузера. Системные библиотеки Windows запоминают её при загрузке, поэтому
-// успеть надо до них: первый же open() в ntdll.so после разбора параметров процесса.
+// успеть надо до них: первый же open() или pread() в ntdll.so после разбора параметров процесса. Одного open() мало: программу,
+// которую открыла другая, Wine успевает загрузить без него, и 32-битные игры из Steam оставались без своих настроек.
 // Предел падений графики снят: после третьего браузер перешёл бы на обычную отрисовку, а она у Wine чёрная.
 // Частичная перерисовка выключена: изображений у окна несколько, в части из них оставался старый фон, и всё окно мигало.
 static int vulkan_checked;
@@ -337,7 +346,7 @@ static void apply_options(char *parameters, const char *command);
 
 static void force_vulkan(void) {
     struct text { uint16_t length, capacity; uint16_t *buffer; } *line;
-    static const char extra[] = " --ui-disable-partial-swap --disable-gpu-process-crash-limit --use-angle=vulkan --enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE,PlatformHEVCDecoderSupport";
+    static const char extra[] = " --ui-disable-partial-swap --disable-gpu-process-crash-limit --use-angle=vulkan --enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE,PlatformHEVCDecoderSupport,NetworkServiceInProcess2";
     char *(*current_teb)(void) = (char *(*)(void))dlsym(RTLD_DEFAULT, "NtCurrentTeb");
     char *teb = current_teb ? current_teb() : NULL, *peb = teb ? *(char **)(teb + 0x60) : NULL, *parameters = peb ? *(char **)(peb + 0x20) : NULL;
     if (!parameters) return;
@@ -365,6 +374,7 @@ static void force_vulkan(void) {
 
 // Настройки скорости, которые Basalt задал этой игре. Файл BASALT_GAMES: папка игры, табуляция, ключи через пробел:
 //   dx12  вторая копия движка с DirectX 12
+//   calm  DirectX 9 без отдельного потока отрисовки (см. ниже)
 //   fps=60  предел кадров с ровным ритмом     fx=1.5  чёткое увеличение MetalFX     hud  счётчик кадров     x87  см. fastx87.c
 // DXMT читает переменные Windows, а их игра получает от Steam, поэтому дописываем прямо в её окружение.
 static int game_folder(const char *exe, char *name, size_t size);
@@ -403,6 +413,49 @@ static int game_folder(const char *exe, char *name, size_t size) {
     return 1;
 }
 
+// Длина вместе с завершающей пустой строкой, в символах. 0: конца не видно.
+static size_t environment_length(const uint16_t *block) {
+    size_t count = 0;
+    while (block[count] || block[count + 1]) if (++count > 200000) return 0;
+    return count + 2;
+}
+
+// Окружение 32-битной игры обязано лежать в нижних 4 ГБ, поэтому память просим у самого Wine. Аргументы его функции внутри
+// ntdll.so принимают по правилам Mac, а не Windows.
+static uint16_t *longer_environment(const uint16_t *old, const char *extra, size_t used, int is_low) {
+    size_t count = old ? environment_length(old) : 0, size;
+    if (!count) return NULL;
+    count--, size = (count + used + 2) * 2;
+    uint16_t *longer = NULL;
+    if (is_low) {
+        int (*allocate)(void *, void **, uintptr_t, size_t *, uint32_t, uint32_t) = dlsym(RTLD_DEFAULT, "NtAllocateVirtualMemory");
+        void *place = NULL;
+        if (!allocate || allocate((void *)-1, &place, 0x7fffffff, &size, 0x103000 /* сразу с памятью, сверху вниз: внизу место самой игры */, 4 /* чтение и запись */)) return NULL;
+        longer = place;
+    } else longer = calloc(1, size);
+    if (!longer) return NULL;
+    memcpy(longer, old, count * 2);
+    for (size_t i = 0; i < used; i++) longer[count + i] = (uint16_t)(unsigned char)extra[i];
+    longer[count + used] = 0;
+    return longer;
+}
+
+// Параметры процесса, какими их видит 32-битная программа. NULL: программа 64-битная, до них ещё не дошло или уже поздно:
+// Windows переложила их в свою кучу, и чужую память туда подставлять нельзя.
+static char *narrow_parameters(void) {
+    char *(*current_teb)(void) = (char *(*)(void))dlsym(RTLD_DEFAULT, "NtCurrentTeb");
+    char *teb = current_teb ? current_teb() : NULL;
+    int32_t offset = teb ? *(int32_t *)(teb + 0x180c) : 0;
+    uint32_t peb = offset > 0 ? *(uint32_t *)(teb + offset + 0x30) : 0;
+    char *place = (char *)(uintptr_t)peb;
+    if (!place) return NULL;
+    if (*(uint32_t *)(place + 0x18) /* куча уже есть */) {
+        if (verbose()) fprintf(stderr, "metalbridge: pid %d options came too late\n", getpid());
+        return NULL;
+    }
+    return (char *)(uintptr_t)*(uint32_t *)(place + 0x10);
+}
+
 static void apply_options(char *parameters, const char *command) {
     char options[600], extra[300] = "", config[200] = "";
     if (!game_options(command, options, sizeof(options))) return;
@@ -410,24 +463,26 @@ static void apply_options(char *parameters, const char *command) {
     double scale = fx ? strtod(fx + 4, NULL) : 0;
     int limit = fps ? atoi(fps + 5) : 0;
     if (scale > 1 && scale <= 3) snprintf(config, sizeof(config), "d3d11.metalSpatialUpscaleFactor=%.2f;", scale);
-    if (limit >= 20 && limit <= 240) snprintf(config + strlen(config), sizeof(config) - strlen(config), "d3d11.preferredMaxFrameRate=%d;", limit);
-    if (!config[0]) return;
-    int used = snprintf(extra, sizeof(extra), "DXMT_CONFIG=%s", config) + 1;
+    if (limit >= 20 && limit <= 360) snprintf(config + strlen(config), sizeof(config) - strlen(config), "d3d11.preferredMaxFrameRate=%d;", limit);
+    int used = 0;
+    if (config[0]) used += snprintf(extra, sizeof(extra), "DXMT_CONFIG=%s", config) + 1;
+    // Поток игры и поток отрисовки в wined3d ждут друг друга в пустом цикле и держат лишнее ядро целиком. В одном потоке та
+    // же картинка в 60 кадров стоит 41% процессора вместо 140%, а тяжёлая сцена идёт не медленнее (Engine/README.md).
+    if (strstr(options, " calm ")) used += snprintf(extra + used, sizeof(extra) - (size_t)used, "WINE_D3D_CONFIG=csmt=0x0") + 1;
+    if (!used) return;
     if (scale > 1) used += snprintf(extra + used, sizeof(extra) - (size_t)used, "DXMT_METALFX_SPATIAL_SWAPCHAIN=1") + 1;
 
-    uint16_t **block = (uint16_t **)(parameters + 0x80), *old = *block;
-    uint64_t *block_size = (uint64_t *)(parameters + 0x3F0);
-    if (!old) return;
-    size_t count = 0;                           // строки до пустой
-    while (old[count] || old[count + 1]) if (++count > 200000) return;
-    count++;
-    uint16_t *longer = malloc((count + (size_t)used + 2) * 2);
+    uint16_t **block = (uint16_t **)(parameters + 0x80), *longer = longer_environment(*block, extra, (size_t)used, 0);
     if (!longer) return;
-    memcpy(longer, old, count * 2);
-    for (int i = 0; i < used; i++) longer[count + (size_t)i] = (uint16_t)extra[i];
-    longer[count + (size_t)used] = 0;
     *block = longer;
-    *block_size = (count + (size_t)used + 1) * 2;
+    *(uint64_t *)(parameters + 0x3F0) = environment_length(longer) * 2;
+    // У 32-битной игры своя копия окружения, и к этому времени она уже готова. Меняем и её.
+    char *narrow = narrow_parameters();
+    if (narrow) {
+        uint32_t *place = (uint32_t *)(narrow + 0x48);
+        uint16_t *low = *place ? longer_environment((uint16_t *)(uintptr_t)*place, extra, (size_t)used, 1) : NULL;
+        if (low) *place = (uint32_t)(uintptr_t)low, *(uint32_t *)(narrow + 0x290) = (uint32_t)(environment_length(low) * 2);
+    }
     if (verbose()) fprintf(stderr, "metalbridge: pid %d options%s\n", getpid(), options);
 }
 
@@ -438,6 +493,72 @@ static int early_open(const char *path, int flags, ...) {
     va_end(list);
     if (!vulkan_checked) force_vulkan();
     return open(path, flags, mode);
+}
+
+// Браузер Steam держит шесть процессов, и в каждом движок Chromium, libcef.dll на 216 МБ. Разделы внутри файла выровнены на
+// 512 байт, а не на страницу, поэтому Wine не может отобразить их и читает в память: у каждого процесса своя копия, вместе
+// 1,3 ГБ одинаковых данных. Здесь большие разделы один раз сохраняются в Cache/pages уже выровненными, и все процессы
+// отображают один и тот же файл: память общая, а при нехватке система просто выбросит её, ничего не записывая на диск.
+// Сам libcef.dll не меняется. Слепок привязан к номеру, размеру и времени файла: после обновления Steam сделается новый.
+// Если что-то не так, остаётся обычное чтение.
+static int shares_pages;
+
+static int page_file(int fd, off_t offset, size_t size, const void *data) {
+    char path[1200], name[1400], fresh[1440], current[PATH_MAX];
+    const char *games = getenv("BASALT_GAMES"), *slash = games ? strrchr(games, '/') : NULL, *base;
+    struct stat file, page;
+    if (!slash || fcntl(fd, F_GETPATH, current) || !(base = strrchr(current, '/')) || strcasecmp(base + 1, "libcef.dll") || fstat(fd, &file)) return -1;
+    if (snprintf(path, sizeof(path), "%.*s/Cache", (int)(slash - games), games) >= (int)sizeof(path) - 8) return -1;
+    mkdir(path, 0755);
+    strcat(path, "/pages");
+    mkdir(path, 0755);
+    snprintf(name, sizeof(name), "%s/%llx-%llx-%lx%09lx-%lx%09lx-%llx-%zx", path, (unsigned long long)file.st_ino, (unsigned long long)file.st_size,
+             file.st_mtimespec.tv_sec, file.st_mtimespec.tv_nsec, file.st_ctimespec.tv_sec, file.st_ctimespec.tv_nsec, (unsigned long long)offset, size);
+    int own = open(name, O_RDONLY | O_CLOEXEC);
+    if (own >= 0 && !fstat(own, &page) && (size_t)page.st_size == size) return own;
+    if (own >= 0) close(own);
+    // Пишем во временный и переименовываем: недописанный слепок никто не увидит.
+    snprintf(fresh, sizeof(fresh), "%s.%d", name, getpid());
+    own = open(fresh, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (own < 0) return -1;
+    for (size_t done = 0; done < size;) {
+        ssize_t part = write(own, (const char *)data + done, size - done > (64u << 20) ? 64u << 20 : size - done);
+        if (part <= 0) { close(own); unlink(fresh); return -1; }
+        done += (size_t)part;
+    }
+    // Сначала на диск, потом имя: иначе после сбоя питания остался бы слепок нужного размера с мусором внутри.
+    fcntl(own, F_FULLFSYNC);
+    if (rename(fresh, name)) { close(own); unlink(fresh); return -1; }
+    // Слепки прежней версии Steam больше не нужны. Кто ещё работает с ними, тот их дочитает: удаляется только имя.
+    char version[80], old[1500];
+    int known = snprintf(version, sizeof(version), "%llx-%llx-%lx%09lx-%lx%09lx-", (unsigned long long)file.st_ino, (unsigned long long)file.st_size,
+                         file.st_mtimespec.tv_sec, file.st_mtimespec.tv_nsec, file.st_ctimespec.tv_sec, file.st_ctimespec.tv_nsec);
+    DIR *folder = opendir(path);
+    for (struct dirent *entry; folder && (entry = readdir(folder));)
+    {
+        // Недописанный слепок кончается номером процесса. Если процесса уже нет, дописывать его некому.
+        const char *writer = strchr(entry->d_name + 1, '.');
+        int is_old = strncmp(entry->d_name, version, (size_t)known) != 0, is_lost = writer && atoi(writer + 1) > 0 && kill(atoi(writer + 1), 0) && errno == ESRCH;
+        if (entry->d_name[0] != '.' && (is_lost || (is_old && !writer)) && snprintf(old, sizeof(old), "%s/%s", path, entry->d_name) < (int)sizeof(old)) unlink(old);
+    }
+    if (folder) closedir(folder);
+    return own;
+}
+
+static ssize_t early_pread(int fd, void *to, size_t size, off_t offset) {
+    if (!vulkan_checked) force_vulkan();
+    ssize_t result = pread(fd, to, size, offset);
+    // Мелкие разделы и те, куда программа пишет, не стоят возни.
+    if (!shares_pages || size < (4u << 20) || result != (ssize_t)size || (uintptr_t)to % 4096) return result;
+    int saved = errno, own = page_file(fd, offset, size, to);
+    if (own >= 0) {
+        void *place = mmap(to, size & ~(size_t)4095, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE, own, 0);
+        // Прежнее содержимое MAP_FIXED при ошибке не трогает. Неполную последнюю страницу оставляем как прочитана.
+        if (verbose()) fprintf(stderr, "metalbridge: pid %d shared %zu MB: %s\n", getpid(), size >> 20, place == to ? "yes" : strerror(errno));
+        close(own);
+    }
+    errno = saved;
+    return result;
 }
 
 // Видео в играх. winegstreamer разбирает ролик на очереди картинки и звука, и каждая держит не больше 2 МБ. В тяжёлых
@@ -456,7 +577,29 @@ static void *make_element(const char *factory, const char *name) {
     return element;
 }
 
-// Подменяет в winemac.so вызовы client_surface_create, чтобы узнавать о новых поверхностях, и dlsym (см. lowgl.c).
+// WASD при русской раскладке. Игра спрашивает Windows, какая буква на клавише W, и настоящая Windows при любой раскладке
+// отвечает «W». Wine на Mac отвечает «Ц», и игры вроде GTA: San Andreas такую клавишу пропускают. Ответ он собирает в
+// macdrv_MapVirtualKeyEx: UCKeyTranslate, затем RtlUpcaseUnicodeChar. Вторую функцию winemac.so больше нигде не зовёт, поэтому
+// поправка в ней не задевает набор текста: в чате по-русски пишется как раньше.
+static int (*original_translate)(const void *, uint16_t, uint16_t, uint32_t, uint32_t, uint32_t, uint32_t *, unsigned long, unsigned long *, uint16_t *);
+static uint16_t (*original_upcase)(uint16_t);
+static _Thread_local uint16_t asked_key = 0xffff;
+
+static int translate_key(const void *layout, uint16_t key, uint16_t action, uint32_t modifiers, uint32_t type, uint32_t options, uint32_t *dead,
+                         unsigned long size, unsigned long *length, uint16_t *text) {
+    asked_key = key;
+    return original_translate(layout, key, action, modifiers, type, options, dead, size, length, text);
+}
+
+static uint16_t upcase_key(uint16_t letter) {
+    // Клавиши Mac по порядку номеров, как они подписаны на американской клавиатуре.
+    static const char letters[] = "ASDFHGZXCV\0BQWERYT\0\0\0\0\0\0\0\0\0\0\0\0\0OU\0IP\0LJ\0K\0\0\0\0NM";
+    // Только греческие, кириллические и дальше: у латинских раскладок вроде турецкой на этих местах свои буквы.
+    if (letter >= 0x370 && asked_key < sizeof(letters) - 1 && letters[asked_key]) return (uint16_t)letters[asked_key];
+    return original_upcase(letter);
+}
+
+// Подменяет в winemac.so вызовы client_surface_create, чтобы узнавать о новых поверхностях, dlsym (см. lowgl.c) и буквы клавиш.
 static void image_added(const struct mach_header *header, intptr_t slide) {
     Dl_info info;
     if (!dladdr(header, &info) || !info.dli_fname) return;
@@ -491,11 +634,14 @@ static void image_added(const struct mach_header *header, intptr_t slide) {
                 const char *name = base + symtab->stroff + symbols[symbol].n_un.n_strx;
                 if (early) {
                     if (!strcmp(name, "_open")) pointers[p] = early_open;
+                    if (!strcmp(name, "_pread")) pointers[p] = early_pread;
                 } else if (video) {
                     if (!strcmp(name, "_g_object_set")) set_properties = pointers[p];
                     if (!strcmp(name, "_gst_element_factory_make")) original_make = pointers[p], pointers[p] = make_element;
                 } else if (!strcmp(name, "_client_surface_create")) original_create = pointers[p], pointers[p] = surface_create;
                 else if (!strcmp(name, "_dlsym")) pointers[p] = low_gl_symbol;
+                else if (!strcmp(name, "_UCKeyTranslate")) original_translate = pointers[p], pointers[p] = translate_key;
+                else if (!strcmp(name, "_RtlUpcaseUnicodeChar")) original_upcase = pointers[p], pointers[p] = upcase_key;
             }
         }
     }
@@ -550,17 +696,112 @@ static void enable_counter(int count, char **arguments) {
 // Поля через табуляцию: папка игры, начало (unix), секунд всего, миллисекунд с картинкой, кадров, секунд медленнее 25 кадров.
 static char played_folder[300], played_file[1200];
 static _Atomic unsigned frames_shown;
+static _Atomic uint64_t frame_moment, longest_gap;      // в тиках mach
+
+static void note_frame(void) {
+    uint64_t now = mach_absolute_time(), before = atomic_exchange_explicit(&frame_moment, now, memory_order_relaxed);
+    atomic_fetch_add_explicit(&frames_shown, 1, memory_order_relaxed);
+    if (before && now > before && now - before > atomic_load_explicit(&longest_gap, memory_order_relaxed)) atomic_store_explicit(&longest_gap, now - before, memory_order_relaxed);
+}
 static id (*original_drawable)(id, SEL);
 static void (*original_flush)(id, SEL);
 
 static id next_drawable(id self, SEL command) {
-    atomic_fetch_add_explicit(&frames_shown, 1, memory_order_relaxed);
+    note_frame();
     return original_drawable(self, command);
 }
 
+// Предел кадров для DirectX 9: он идёт через OpenGL, и DXMT о нём не знает. Без предела игра рисует 120 кадров для экрана,
+// который показывает 60, и только греет Mac. Кадр отдаём сразу, а ждём после него: управление не запаздывает.
+static uint64_t frame_length;                    // в тиках mach, 0: без предела
+
 static void flush_buffer(id self, SEL command) {
-    atomic_fetch_add_explicit(&frames_shown, 1, memory_order_relaxed);
+    static _Thread_local uint64_t next;
+    note_frame();
     original_flush(self, command);
+    if (!frame_length) return;
+    uint64_t now = mach_absolute_time();
+    // Не успела к сроку: не ждём и отсчитываем заново, иначе игра на 50 кадрах упала бы до 30.
+    if (now >= next + frame_length) { next = now; return; }
+    next += frame_length;
+    mach_wait_until(next);
+}
+
+static void limit_frames(int count, char **arguments) {
+    char options[600];
+    const char *fps = count > 1 && game_options(arguments[1], options, sizeof(options)) ? strstr(options, " fps=") : NULL;
+    int limit = fps ? atoi(fps + 5) : 0;
+    mach_timebase_info_data_t base;
+    if (limit < 20 || limit > 360 || mach_timebase_info(&base)) return;
+    frame_length = 1000000000ull * base.denom / base.numer / (unsigned)limit;
+}
+
+// Почему падали кадры. Раз в 10 секунд добавляем строку в Played/<номер процесса>.trace, разбирает её FrameTrace.swift.
+// Поля через табуляцию: секунда игры, кадров, миллисекунд с картинкой, самый долгий кадр (мс), процессор игры (% одного ядра),
+// самый занятый поток (% ядра), весь Mac (% всех ядер), память игры (МБ), файл подкачки (МБ), нехватка памяти (1, 2, 4),
+// нагрев (0–3), экономия энергии (0, 1). Кадры и время считает write_played, здесь только редкие вопросы к системе.
+static int traces;
+
+static long process_info(const char *name) {
+    Class class = objc_getClass("NSProcessInfo");
+    id info = class ? ((id (*)(id, SEL))objc_msgSend)((id)class, sel_registerName("processInfo")) : NULL;
+    SEL question = sel_registerName(name);
+    if (!info || !class_respondsToSelector(object_getClass(info), question)) return 0;
+    return !strcmp(name, "thermalState") ? ((long (*)(id, SEL))objc_msgSend)(info, question) : ((signed char (*)(id, SEL))objc_msgSend)(info, question);
+}
+
+static int busiest_thread(void) {
+    thread_act_array_t threads;
+    mach_msg_type_number_t count;
+    int most = 0;
+    if (task_threads(mach_task_self(), &threads, &count)) return 0;
+    for (unsigned i = 0; i < count; i++) {
+        thread_basic_info_data_t info;
+        mach_msg_type_number_t size = THREAD_BASIC_INFO_COUNT;
+        if (!thread_info(threads[i], THREAD_BASIC_INFO, (thread_info_t)&info, &size) && info.cpu_usage > most) most = info.cpu_usage;
+        mach_port_deallocate(mach_task_self(), threads[i]);
+    }
+    vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(*threads));
+    return most * 100 / TH_USAGE_SCALE;
+}
+
+static void write_trace(uint64_t now, uint64_t second, unsigned frames, uint64_t active) {
+    static uint64_t before, spent, busy, all;
+    static mach_timebase_info_data_t base;
+    static mach_port_t host;
+    static int lines;
+    if (!host) host = mach_host_self(), mach_timebase_info(&base);
+    uint64_t gap = atomic_exchange_explicit(&longest_gap, 0, memory_order_relaxed);
+    struct rusage use;
+    getrusage(RUSAGE_SELF, &use);
+    uint64_t worked = (use.ru_utime.tv_sec + use.ru_stime.tv_sec) * 1000000000ull + (use.ru_utime.tv_usec + use.ru_stime.tv_usec) * 1000ull;
+    host_cpu_load_info_data_t load = {0};
+    mach_msg_type_number_t size = HOST_CPU_LOAD_INFO_COUNT;
+    host_statistics(host, HOST_CPU_LOAD_INFO, (host_info_t)&load, &size);
+    uint64_t idle = load.cpu_ticks[CPU_STATE_IDLE], ran = (uint64_t)load.cpu_ticks[CPU_STATE_USER] + load.cpu_ticks[CPU_STATE_SYSTEM] + load.cpu_ticks[CPU_STATE_NICE];
+    task_vm_info_data_t memory = {0};
+    size = TASK_VM_INFO_COUNT;
+    task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&memory, &size);
+    struct xsw_usage swap = {0};
+    size_t length = sizeof(swap);
+    sysctlbyname("vm.swapusage", &swap, &length, NULL, 0);
+    int pressure = 1;
+    length = sizeof(pressure);
+    sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &length, NULL, 0);
+    // Первый вызов только запоминает точку отсчёта. Больше 12 часов подряд не записываем.
+    if (before && lines++ < 4320) {
+        char path[1220];
+        snprintf(path, sizeof(path), "%.*s.trace", (int)(strlen(played_file) - 4), played_file);
+        FILE *file = fopen(path, "a");
+        if (file) {
+            fprintf(file, "%llu\t%u\t%llu\t%llu\t%llu\t%d\t%llu\t%llu\t%llu\t%d\t%ld\t%d\n", second, frames, active / 1000000,
+                    gap * base.numer / base.denom / 1000000, now > before ? (worked - spent) * 100 / (now - before) : 0, busiest_thread(),
+                    ran + idle > all ? (ran - busy) * 100 / (ran + idle - all) : 0, (uint64_t)memory.phys_footprint >> 20, (uint64_t)swap.xsu_used >> 20,
+                    pressure, process_info("thermalState"), process_info("isLowPowerModeEnabled") != 0);
+            fclose(file);
+        }
+    }
+    before = now, spent = worked, busy = ran, all = ran + idle;
 }
 
 static void write_played(void *unused) {
@@ -574,13 +815,21 @@ static void write_played(void *unused) {
     if (!first) {
         if (!fresh) return;
         first = now, started = (long long)time(NULL);
+        if (traces) write_trace(now, 0, 0, 0);
         return;                                  // первая секунда неполная, её не считаем
     }
     if (fresh) {                                 // свёрнутая или загружающаяся игра кадров не показывает
         total += fresh, active += passed;
         if (fresh * 1e9 < 25.0 * passed) slow++;
     }
-    if (++ticks % 5) return;
+    ticks++;
+    if (traces && ticks % 10 == 0) {
+        static unsigned traced;
+        static uint64_t shown_before;
+        write_trace(now, (now - first) / 1000000000, total - traced, active - shown_before);
+        traced = total, shown_before = active;
+    }
+    if (ticks % 5) return;
     char temporary[1210];
     snprintf(temporary, sizeof(temporary), "%s.new", played_file);
     FILE *file = fopen(temporary, "w");
@@ -596,6 +845,8 @@ static void find_game(int count, char **arguments) {
     if (snprintf(played_file, sizeof(played_file), "%.*s/Played", root, games) >= (int)sizeof(played_file) - 20) { played_folder[0] = 0; return; }
     mkdir(played_file, 0755);
     snprintf(played_file + strlen(played_file), 20, "/%d.txt", getpid());
+    char options[600];
+    traces = game_options(arguments[1], options, sizeof(options)) && strstr(options, " trace ");
 }
 
 static void *replace_method(const char *class_name, const char *name, IMP new) {
@@ -696,6 +947,7 @@ static void close_windows(void) {
 static void steady_browser(int count, char **arguments) {
     for (int i = 0; i < count; i++) if (strcasestr(arguments[i], "\\steamwebhelper.exe")) {
         setenv("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0", 1);
+        shares_pages = 1;
         int token;
         notify_register_dispatch("app.basalt.close-steam-window", &token, dispatch_get_main_queue(), ^(int t) { (void)t; close_windows(); });
         return;
@@ -708,6 +960,7 @@ __attribute__((constructor)) static void start(int count, char **arguments) {
     steady_browser(count, arguments);
     find_steam(count, arguments);
     find_game(count, arguments);
+    limit_frames(count, arguments);
     enable_counter(count, arguments);
     _dyld_register_func_for_add_image(image_added);
 }

@@ -11,6 +11,8 @@ public struct PlayedSession: Equatable, Sendable {
     /// Доля времени, когда кадров было меньше 25.
     public let slowShare: Double
     let frames: Int
+    /// Что происходило с Mac во время игры.
+    public var trace = FrameTrace(text: "")
 
     /// Поля: папка, начало, секунд всего, миллисекунд с картинкой, кадров, медленных секунд.
     init?(line: String, ended: Date) {
@@ -32,10 +34,12 @@ extension WindowsSteam {
         var best: [String: PlayedSession] = [:]
         for file in files where file.pathExtension == "txt" {
             guard let pid = pid_t(file.deletingPathExtension().lastPathComponent), kill(pid, 0) != 0 else { continue }
-            defer { try? FileManager.default.removeItem(at: file) }
+            let details = file.deletingPathExtension().appendingPathExtension("trace")
+            defer { for old in [file, details] { try? FileManager.default.removeItem(at: old) } }
             guard let data = try? Data(contentsOf: file),
                   let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                  let session = PlayedSession(line: String(decoding: data, as: UTF8.self), ended: date) else { continue }
+                  var session = PlayedSession(line: String(decoding: data, as: UTF8.self), ended: date) else { continue }
+            session.trace = FrameTrace(text: (try? String(contentsOf: details, encoding: .utf8)) ?? "")
             // У игры бывает несколько процессов с картинкой, например своё окно запуска. Берём главный.
             if session.frames > best[session.folder]?.frames ?? -1 { best[session.folder] = session }
         }

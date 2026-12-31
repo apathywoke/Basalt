@@ -140,12 +140,12 @@ final class Downloader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 /// Файл, который Basalt качает для работы. Сумма не даст поставить подменённый или битый.
 struct Component: Sendable {
     let name: String, source: URL, file: String, bytes: Int64
-    /// У установщика Steam постоянной суммы нет: Valve обновляет его по тому же адресу.
+    /// У установщика Steam постоянной суммы нет: Valve обновляет его по тому же адресу. Вместо неё проверяем подпись Valve.
     let sha256: String?
 
     func isIntact(_ file: URL) -> Bool {
         guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
-        guard let expected = sha256 else { return data.count > 1_000_000 && data.starts(with: Data("MZ".utf8)) }
+        guard let expected = sha256 else { return ValveSignature.isValid(data) }
         return Int64(data.count) == bytes && data.sha256 == expected
     }
 

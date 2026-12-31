@@ -21,9 +21,11 @@ final class Navigator {
     var isSigningOut = false
     /// Открыт вопрос об удалении Steam.
     var isRemovingStore = false
+    /// Открыт список записей диагностики.
+    var isShowingDiagnostics = false
     /// Скачанный у Apple образ: открыта лицензия, после неё начнётся установка.
     var license: URL?
-    var hasDialog: Bool { isRemovingStore || report != nil || ending != nil || folder != nil || isSearching || options != nil || removing != nil || isSigningOut || license != nil }
+    var hasDialog: Bool { isShowingDiagnostics || isRemovingStore || report != nil || ending != nil || folder != nil || isSearching || options != nil || removing != nil || isSigningOut || license != nil }
     /// Игра, для которой открыты настройки.
     var options: Game?
     /// Отчёт о проблеме с игрой.
@@ -319,6 +321,7 @@ struct MainView: View {
                 if let game = navigator.ending { EndGameDialog(game: game).transition(.opacity) }
                 if let draft = navigator.report { ReportDialog(draft: draft).tinted(by: draft.game).transition(.opacity) }
                 if navigator.isSigningOut { SignOutDialog().transition(.opacity) }
+                if navigator.isShowingDiagnostics { DiagnosticsDialog().transition(.opacity) }
                 if navigator.isRemovingStore { RemoveStoreDialog().transition(.opacity) }
                 if let file = navigator.license { LicenseDialog(file: file).transition(.opacity) }
                 if let draft = navigator.folder { FolderEditor(draft: draft).id(draft.folder.id).transition(.opacity) }
@@ -328,6 +331,7 @@ struct MainView: View {
             .allowsHitTesting(navigator.hasDialog)
         }
         .animation(.easeOut(duration: 0.18), value: navigator.removing)
+        .animation(.easeOut(duration: 0.18), value: navigator.isShowingDiagnostics)
         .animation(.easeOut(duration: 0.18), value: navigator.options)
         .animation(.easeOut(duration: 0.18), value: navigator.ending)
         .animation(.easeOut(duration: 0.18), value: navigator.report)

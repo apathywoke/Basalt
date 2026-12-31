@@ -14,6 +14,10 @@ try "Direct3D 9, 32 бита" d3d9.c --32
 try "буферы Direct3D 9" d3d9buffers.c --32
 try "ожидания потоков, 64 бита" sync.c ""
 try "ожидания потоков, 32 бита" sync.c --32
+# Нажатия подставляет свой помощник, поэтому запускаем без run.sh: там список библиотек задан жёстко.
+if clang -arch x86_64 -fobjc-arc -dynamiclib -framework Cocoa -framework Carbon -o $tmp/keys.dylib "$here/keys.m" && python3 "$here/winlink.py" "$here/keys.c" $tmp/keys.exe --32 &&
+  WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DYLD_INSERT_LIBRARIES="$tmp/keys.dylib:${BASALT_BRIDGE:-$base/Engine/libmetalbridge.dylib}" "$base/Engine/wine/bin/wine" $tmp/keys.exe > $tmp/out.txt 2>/dev/null
+then echo "OK     WASD при русской раскладке"; else echo "ОШИБКА WASD при русской раскладке: $(grep -a letters $tmp/out.txt | tr -d '\r')"; failed=1; fi
 # Счётчик кадров для итога игры: программа лежит там же, где игры Steam, и число кадров должно совпасть с её собственным.
 game="$WINEPREFIX/drive_c/steamapps/common/BasaltTest"; mkdir -p "$game"; : > $tmp/games.txt
 python3 "$here/winlink.py" "$here/d3d11.c" "$game/t.exe" 2>/dev/null
@@ -22,6 +26,14 @@ drawn=$(grep -a DONE $tmp/out.txt | tr -dc 0-9); IFS=$'\t' read -r name started 
 # Запись отстаёт не больше чем на 5 секунд, а первая секунда не считается.
 if [[ "$name" = BasaltTest && ${counted:-0} -gt 0 && $counted -le ${drawn:-0} ]] && (( active > 3000 )); then echo "OK     счётчик кадров: $counted из $drawn за $((active / 1000)) с"
 else echo "ОШИБКА счётчик кадров: $name $counted из $drawn"; failed=1; fi
+# Предел кадров должен дойти и до 32-битной игры, которую открыл Steam. Библиотеку задаём сами: у run.sh она жёстко своя.
+python3 "$here/winlink.py" "$here/launch.c" $tmp/launch.exe 2>/dev/null
+for bits in "" --32; do
+  python3 "$here/winlink.py" "$here/d3d11.c" "$game/t.exe" $bits 2>/dev/null; rm -rf $tmp/Played; printf 'BasaltTest\tfps=30\n' > $tmp/games.txt
+  BASALT_GAMES=$tmp/games.txt WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DXMT_LOG_PATH=$tmp DYLD_INSERT_LIBRARIES="${BASALT_BRIDGE:-$base/Engine/libmetalbridge.dylib}" "$base/Engine/wine/bin/wine" $tmp/launch.exe > /dev/null 2>&1
+  shown=$(cat $tmp/Played/*.txt 2>/dev/null | awk -F'\t' '{print int($5 * 1000 / $4 + 0.5)}')
+  if (( ${shown:-0} >= 28 && ${shown:-0} <= 31 )); then echo "OK     предел 30 кадров, запуск как из Steam ${bits:-64 бита}: $shown"; else echo "ОШИБКА предел 30 кадров, запуск как из Steam ${bits:-64 бита}: ${shown:-нет кадров}"; failed=1; fi
+done
 rm -f "$game/t.exe"; rmdir "$game" "${game:h}" "${game:h:h}" 2>/dev/null
 export BASALT_X87=1
 try "математика D3DX" d3dx.c "--32 -march=pentium4"

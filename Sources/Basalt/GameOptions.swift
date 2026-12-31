@@ -8,6 +8,8 @@ struct GameOptions: View {
     @Environment(EngineStore.self) private var engine
     @Environment(Navigator.self) private var navigator
 
+    @State private var height: CGFloat = 400
+
     private var usesDirectX12: Bool { engine.usesDirectX12(game, preferences.values) }
     private var isUnity: Bool { engine.unityGames.contains(game.id) }
 
@@ -17,16 +19,26 @@ struct GameOptions: View {
                 Text(tr("Настройки игры")).font(.system(size: 20, weight: .bold)).accessibilityAddTraits(.isHeader)
                 Text(game.name).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
             }
-            speed.padding(.top, 6)
-            Divider().padding(.vertical, 6)
-            trouble
-            Line(tr("Не помогло?"), tr("Собери отчёт об этой игре")) {
-                Button(tr("Сообщить о проблеме")) {
-                    navigator.options = nil
-                    navigator.report = ReportDraft(game: game)
+            // В маленьком окне середина прокручивается, а название и «Готово» остаются на месте.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    speed.padding(.top, 6)
+                    Divider().padding(.vertical, 6)
+                    LaunchField(id: game.id)
+                    Divider().padding(.vertical, 6)
+                    trouble
+                    Line(tr("Не помогло?"), tr("Собери отчёт об этой игре")) {
+                        Button(tr("Сообщить о проблеме")) {
+                            navigator.options = nil
+                            navigator.report = ReportDraft(game: game)
+                        }
+                        .buttonStyle(QuietButton())
+                    }
                 }
-                .buttonStyle(QuietButton())
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: height)
             HStack {
                 Text(tr("Подействует при следующем запуске.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
                 Spacer()
@@ -37,13 +49,17 @@ struct GameOptions: View {
     }
 
     /// Обычное для игр разрешение поменьше экрана: такое точно найдётся в списке.
-    private static var smallerSize: (Int, Int) {
+    static var smallerSize: (Int, Int) {
         let width = NSScreen.main?.frame.width ?? 1710
         return [(2560, 1600), (1920, 1200), (1680, 1050), (1440, 900)].first { Double($0.0) <= width * 0.85 } ?? (1280, 800)
     }
 
     private var profile: Binding<SpeedProfile> {
-        Binding(get: { preferences.values.speed(of: game.id) }, set: { preferences.gameSpeed[game.id] = $0 })
+        Binding(get: { preferences.values.speed(of: game.id) }, set: { new in
+            // Предел кадров живёт отдельно, с картинкой его не копируем.
+            preferences.gameSpeed[game.id] = new
+            preferences.gameSpeed[game.id]?.frameLimit = 0
+        })
     }
 
     @ViewBuilder private var speed: some View {
@@ -54,7 +70,11 @@ struct GameOptions: View {
             Hint(symbol: "bolt.fill", title: tr("Хочешь быстрее?"),
                  text: tr("В настройках самой игры поставь разрешение поменьше, например \(size.0)×\(size.1), и убавь тени и текстуры."))
         }
-        if !usesDirectX12 { QuietModeSwitch(speed: profile) }
+        if usesDirectX12 {
+            Hint(symbol: "speedometer", title: tr("Кадров в секунду"), text: tr("Для игр с DirectX 12 предел кадров выбирай в настройках самой игры."))
+        } else {
+            FrameChoice(limit: Binding(get: { preferences.values.frameLimit(of: game.id) }, set: { preferences.frameLimits[game.id] = $0 }), shared: preferences.speed.frameLimit)
+        }
     }
 
     /// Способ запуска: сам, DirectX 12 или обычный.
@@ -73,6 +93,13 @@ struct GameOptions: View {
                     Chip(title: tr("Обычный"), isSelected: way == false) { preferences.directX12Games[game.id] = false }
                 }
             }
+        }
+        // Про DirectX игры известно не всегда. Если точно новее девятого, переключатель ни на что не влияет.
+        if !usesDirectX12, engine.requiredDirectX(game.id).map({ $0 < 10 }) ?? true {
+            Switch(tr("Меньше нагрузки на Mac"), tr("Для простых игр с DirectX 9 и старше. Тяжёлые игры могут стать медленнее"), Binding(
+                get: { preferences.calmGames.contains(game.id) },
+                set: { if $0 { preferences.calmGames.insert(game.id) } else { preferences.calmGames.remove(game.id) } }
+            ))
         }
         if preferences.acceleratesOldMath, EngineStore.canAccelerate(game), !usesDirectX12 {
             Switch(tr("Ускорение старых игр"), tr("Помогает играм примерно до 2012 года"), Binding(
@@ -124,13 +151,41 @@ struct SpeedChoice: View {
     }
 }
 
-struct QuietModeSwitch: View {
-    @Binding var speed: SpeedProfile
+/// Предел кадров: 30, 60 или 120. Под кнопками сразу сказано, что даст выбранное.
+struct FrameChoice: View {
+    /// В общих настройках 0: сколько показывает экран. У игры `nil`: как в общих настройках.
+    @Binding var limit: Int?
+    /// Общий предел, если выбираем для одной игры.
+    var shared: Int?
+    @Environment(EngineStore.self) private var engine
+    @Environment(Preferences.self) private var preferences
 
     var body: some View {
-        Switch(tr("Тихий режим"), tr("Не больше 30 кадров: Mac меньше греется и дольше держит заряд"), Binding(
-            get: { speed.frameLimit == 30 }, set: { speed.frameLimit = $0 ? 30 : 0 }
-        ))
+        let isAutomatic = shared == nil ? (limit ?? 0) == 0 : limit == nil
+        Field(tr("Кадров в секунду")) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    if shared != nil { Chip(title: tr("Как у всех"), isSelected: isAutomatic) { limit = nil } }
+                    // Игре эта кнопка нужна, только когда общий предел другой.
+                    if shared != 0 || limit == 0 {
+                        Chip(title: preferences.matchesScreen ? tr("Как экран") : tr("Без предела"), isSelected: limit == 0) { limit = 0 }
+                    }
+                    ForEach([30, 60, 120], id: \.self) { count in
+                        Chip(title: "\(count)", isSelected: !isAutomatic && limit == count) { limit = count }
+                            .accessibilityLabel(tr("\(count) кадров в секунду"))
+                    }
+                }
+                Text(Self.hint(isAutomatic ? shared ?? 0 : limit ?? 0, screen: engine.screenRate(), matchesScreen: preferences.matchesScreen))
+                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    static func hint(_ limit: Int, screen: Int, matchesScreen: Bool) -> String {
+        if limit == 0 { return matchesScreen && screen > 0 ? tr("Не больше \(screen): столько показывает экран") : tr("Без предела") }
+        if screen > 0, limit > screen { return tr("Экран показывает до \(screen), поэтому разницы не будет, а Mac нагреется сильнее") }
+        if limit <= 30 { return tr("Не больше 30 кадров: Mac меньше греется и дольше держит заряд") }
+        return tr("Не больше \(limit). Это предел, быстрее от него игра не станет")
     }
 }
 

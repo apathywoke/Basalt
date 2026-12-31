@@ -32,6 +32,8 @@ enum Launcher {
         let preferences = Preferences()
         preferences.saveMenuLanguage()
         Journal.shared.isOn = preferences.keepsJournal
+        Diagnostics.shared.set(Diagnostics.level(preferences.values))
+        Journal.shared.onFailure = { area, what, code in Task { @MainActor in Diagnostics.shared.failed(area, what, code) } }
         Health.start()
         BasaltApp.main()
     }
@@ -86,6 +88,7 @@ struct RootView: View {
     @State private var gestures: Gestures?
     @State private var keeper = ArtKeeper()
     private let notices = Notices.shared
+    @State private var hiding = Hiding()
 
     /// Через сколько секунд проверять состояние. `nil`: не проверять.
     private var pace: Double? {
@@ -96,6 +99,12 @@ struct RootView: View {
         guard scenePhase == .active else { return notices.isWaiting || Loads.shared.isMoving ? 15 : nil }
         if store.account == nil || store.isCollecting { return 2 }
         return navigator.game != nil ? 2 : 5
+    }
+
+    private func hideWhilePlaying() {
+        hiding.isOn = preferences.hidesWhilePlaying
+        hiding.update(isPlaying: engine.isPlaying)
+        if engine.isHung { hiding.callAttention() }
     }
 
     /// Как часто смотреть на загрузки. Пока качается, цифры живые, а во время игры лишнего не читаем.
@@ -155,6 +164,7 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(pace))
                 guard !Task.isCancelled else { continue }
                 await engine.refresh(games: store.games, settings: preferences.values)
+                hideWhilePlaying()
                 if engine.connection == .signedIn { await store.followEngine() }
                 guard !engine.isPlaying, store.account != nil else { continue }
                 await store.refreshInstalls()
@@ -169,6 +179,12 @@ struct RootView: View {
                     await store.refreshInstalls()
                 }
                 try? await Task.sleep(for: .seconds(loadPace))
+            }
+        }
+        .task(id: preferences.checksUpdates) {
+            while preferences.checksUpdates, !Task.isCancelled {
+                await Tips.shared.refresh()
+                try? await Task.sleep(for: .seconds(6 * 3600))
             }
         }
         // Вышли из Steam: чужая библиотека на экране не остаётся.
@@ -190,7 +206,9 @@ struct RootView: View {
             if phase == .ready, navigator.isSettingUp, !engine.steam.isRunning, !engine.steam.hasSavedLogin || engine.wanted != nil { engine.showSteam(preferences.values) }
         }
         .onChange(of: preferences.checksUpdates) { _, isOn in Updates.shared.setChecks(isOn) }
+        .onChange(of: engine.isPlaying) { _, _ in hideWhilePlaying() }
         .onChange(of: preferences.notifiesDownloads) { _, isOn in notices.isOn = isOn }
+        .onChange(of: Diagnostics.level(preferences.values)) { _, level in Diagnostics.shared.set(level) }
         .onChange(of: preferences.keepsJournal) { _, isOn in
             if !isOn { Journal.shared.note("программа", "журнал выключили") }
             Journal.shared.isOn = isOn

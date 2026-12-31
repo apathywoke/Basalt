@@ -1,0 +1,49 @@
+# Проверки при каждом изменении main. Приложение здесь не выпускается.
+# Чего здесь нет:
+# - Basalt --check-clicks: нужна библиотека настоящего аккаунта Steam;
+# - Engine/tests/all.sh: нужен установленный движок (Wine, DXMT, Steam);
+# - выпуск и подпись: ключ лежит только на Mac владельца.
+name: Проверки
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      # Чужие действия закреплены за коммитом: метку версии могут передвинуть.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Версии инструментов
+        run: |
+          sw_vers
+          swift --version
+          clang --version
+      - name: Переводы
+        run: python3 scripts/check-translations.py
+      - name: Суммы готовых файлов
+        run: scripts/check-binaries.sh
+      # Кеша нет намеренно: сборка занимает минуты, зато каждый раз с чистого листа.
+      - name: Сборка
+        run: swift build
+      - name: Проверки движка
+        run: .build/debug/enginecheck unit
+      # Ключи clang те же, что в scripts/build-app.sh: меняешь там, поменяй и здесь.
+      - name: Библиотека движка
+        run: |
+          clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -Wall -Werror -fvisibility=hidden -dynamiclib -lobjc \
+            -o "$RUNNER_TEMP/libmetalbridge.dylib" Engine/metalbridge.c Engine/fastx87.c Engine/lowgl.c

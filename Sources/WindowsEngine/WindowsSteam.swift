@@ -22,6 +22,8 @@ public struct WindowsSteam: Sendable {
     public var onFailure: (@Sendable (Error) -> Void)?
     /// Steam закрылся и сам уже не откроется. После обновления он перезапускается, тогда не зовём.
     public var onClose: (@Sendable () -> Void)?
+    /// Не пускать в игры оверлей Steam. Действует со следующего открытия Steam: игры наследуют это от него.
+    public var hidesOverlay = true
     private static let program = "C:\\Program Files (x86)\\Steam\\steam.exe"
 
     public init(home: EngineHome) { self.home = home }
@@ -132,12 +134,14 @@ public struct WindowsSteam: Sendable {
 
     /// Запускает Steam. После обновления клиент закрывается сам, тогда запускаем его снова.
     public func start(_ arguments: [String] = []) {
-        let home = home, onFailure = onFailure, onClose = onClose, steam = self
+        let home = home, onFailure = onFailure, onClose = onClose, steam = self, hidesOverlay = hidesOverlay
         Task.detached {
             var arguments = arguments
             if steam.commands().isEmpty { await home.addOldModes() }
             for _ in 0..<5 {
                 let process = home.makeProcess([Self.program, "-no-cef-sandbox", "-cef-use-vulkan"] + arguments)
+                // Оверлей встраивается в каждую игру и держит рядом с ней ещё одну программу. Настройки самого Steam не трогаем.
+                if hidesOverlay { process.environment?["WINEDLLOVERRIDES", default: ""] += ";*gameoverlayrenderer,*gameoverlayrenderer64,*gameoverlayui.exe,*gameoverlayui64.exe=d" }
                 try? FileManager.default.createDirectory(at: home.logs, withIntermediateDirectories: true)
                 let log = home.logs.appending(path: "steam.log")
                 // Журнал выключен: сообщения Steam тоже не храним.
@@ -146,7 +150,7 @@ public struct WindowsSteam: Sendable {
                     process.standardError = (try? FileHandle(forWritingTo: log)) ?? FileHandle.nullDevice
                 }
                 var started = Date()
-                Journal.shared.note("Steam", "запускаю \(arguments.joined(separator: " "))")
+                Journal.shared.note("Steam", "запускаю \(Self.described(arguments))")
                 do {
                     let code = try await process.finish(within: 60 * 60 * 24 * 7)
                     Journal.shared.note("Steam", "закрылся, код \(code), работал \(Int(-started.timeIntervalSinceNow)) с", code == 0 ? .info : .warning)
@@ -185,8 +189,9 @@ public struct WindowsSteam: Sendable {
         return text[update.upperBound...].components(separatedBy: "] Shutdown").count <= 2
     }
 
-    public func play(_ id: Int, isRunning: Bool) {
-        if isRunning { send(["-applaunch", String(id)]) } else { start(["-silent", "-applaunch", String(id)]) }
+    public func play(_ id: Int, arguments: [String] = [], isRunning: Bool) {
+        let launch = ["-applaunch", String(id)] + arguments
+        if isRunning { send(launch) } else { start(["-silent"] + launch) }
     }
 
     public func install(_ id: Int, isRunning: Bool) {
@@ -249,10 +254,16 @@ public struct WindowsSteam: Sendable {
         return true
     }
 
+    /// Свои параметры человека в журнал не пишем, только их число.
+    static func described(_ arguments: [String]) -> String {
+        guard let at = arguments.firstIndex(of: "-applaunch"), arguments.count > at + 2 else { return arguments.joined(separator: " ") }
+        return arguments[...(at + 1)].joined(separator: " ") + " и своих параметров: \(arguments.count - at - 2)"
+    }
+
     private func send(_ arguments: [String]) {
         let home = home
         let onFailure = onFailure
-        Journal.shared.note("Steam", "прошу \(arguments.joined(separator: " "))")
+        Journal.shared.note("Steam", "прошу \(Self.described(arguments))")
         Task.detached {
             do { _ = try await home.run([Self.program] + arguments, seconds: 60) } catch {
                 Journal.shared.fail("Steam", "просьба не дошла", error)

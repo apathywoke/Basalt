@@ -26,6 +26,7 @@ if [[ ! -f build/Basalt.icns || scripts/icon.swift -nt build/Basalt.icns ]]; the
   iconutil -c icns build/Basalt.iconset -o build/Basalt.icns
 fi
 cp build/Basalt.icns "$app/Contents/Resources/Basalt.icns"
+cp tips.json "$app/Contents/Resources/tips.json"
 # Библиотека движка для игр Windows. Лицензии Wine и DXMT (LGPL) приходят вместе с ними при установке.
 clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -Wall -Werror -fvisibility=hidden -dynamiclib -lobjc \
   -o "$app/Contents/Resources/libmetalbridge.dylib" Engine/metalbridge.c Engine/fastx87.c Engine/lowgl.c

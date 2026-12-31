@@ -98,6 +98,8 @@ final class EngineStore {
     private(set) var trouble: Trouble?
     /// Папка игры, которую закрываем по просьбе.
     private var ending: String?
+    /// С какими ключами запускаются игры: нужно, чтобы разобраться, почему одна из них медленная.
+    @ObservationIgnored private var modes: [String: String] = [:]
     private var hang = HangWatch()
     /// Игра на экране, а картинка не меняется.
     private(set) var isHung = false
@@ -130,6 +132,9 @@ final class EngineStore {
     private var installation: Task<Void, Never>?
     /// Установку не ставят на паузу, а отменяют совсем.
     private var forgetsDownloads = false
+
+    /// Сколько кадров в секунду показывает самый быстрый из экранов: на каком откроется игра, заранее неизвестно.
+    var screenRate: () -> Int = { NSScreen.screens.map(\.maximumFramesPerSecond).max() ?? 0 }
 
     /// Подменяется в проверках, чтобы не запускать настоящий движок.
     var perform: ((Action) -> Void)?
@@ -213,7 +218,7 @@ final class EngineStore {
         guard lookup > applied else { return }
         applied = lookup
         if let unity { unityGames = unity }
-        if let settings { lightensSteam = settings.lightensSteam }
+        if let settings { (lightensSteam, self.control.hidesOverlay) = (settings.lightensSteam, !settings.showsOverlay) }
         update(status: status, installs: manifests, folders: names, sizes: weights)
         if let folder = status.runningFolder {
             let shown = await Task.detached(priority: .utility) { control.framesShown(in: folder) }.value
@@ -226,9 +231,13 @@ final class EngineStore {
         if let settings, !games.isEmpty { control.writeGameList(options(games, settings)) }
     }
 
-    func record(_ session: PlayedSession) {
+    func record(_ finished: PlayedSession) {
+        var session = finished
+        session.trace.limit = modes[session.folder]?.split(separator: " ").first { $0.hasPrefix("fps=") }.flatMap { Int($0.dropFirst(4)) }
         Journal.shared.note("игра", "\(number(session.folder)): \(session.seconds) с, FPS \(session.fps.map(String.init) ?? "не измерен"), медленных \(Int(session.slowShare * 100))%")
+        if let note = session.trace.note { Journal.shared.note("игра", "\(number(session.folder)): \(note)") }
         guard let id = folders.first(where: { $0.value.lowercased() == session.folder })?.key else { return }
+        Diagnostics.shared.played(id, session, mode: modes[session.folder])
         history.add(id, seconds: session.seconds, fps: session.fps, slowShare: session.slowShare, ended: session.ended)
     }
 
@@ -254,6 +263,7 @@ final class EngineStore {
                 running = (folder, now)
                 (trouble, closedEarly, hang, isHung) = (nil, nil, HangWatch(), false)
                 Journal.shared.note("игра", "\(number(folder)) открылась")
+                if let id = folders.first(where: { $0.value.lowercased() == folder })?.key { Diagnostics.shared.began(id) }
                 if lightensSteam { if let perform { perform(.closeSteamWindow) } else { control.closeWindow() } }
             }
             if let starting, name(starting.id) == folder { self.starting = nil }
@@ -261,6 +271,8 @@ final class EngineStore {
             let seconds = Int(now.timeIntervalSince(ended.since))
             Journal.shared.note("игра", "\(number(ended.folder)) закрылась через \(seconds) с", seconds < 20 ? .warning : .info)
             let id = folders.first { $0.value.lowercased() == ended.folder }?.key
+            // Долгая загрузка тоже похожа на зависание, поэтому пишем, только если игра так и не ожила.
+            if isHung, ending == nil, let id { Diagnostics.shared.ended(id, "hung", seconds: seconds, now: now) }
             // Закрывали сами: быстрый конец тут не ошибка.
             if ending == nil {
                 // Игра, закрывшаяся за несколько секунд, скорее всего не запустилась.
@@ -322,6 +334,7 @@ final class EngineStore {
         Journal.shared.note("игра", "\(id): коды выхода \(codes.map(String.init).joined(separator: ", "))", hasCrashed ? .warning : .info)
         guard hasCrashed, running == nil else { return }
         trouble = Trouble(game: id, kind: seconds < 20 ? .noStart : .crashed, codes: codes, seconds: seconds)
+        Diagnostics.shared.ended(id, seconds < 20 ? "noStart" : "crashed", seconds: seconds, codes: codes)
     }
 
     func forgetTrouble() { trouble = nil }
@@ -341,7 +354,7 @@ final class EngineStore {
             ending = nil
             switch result {
             case .closed: break
-            case .forced: if let id { trouble = Trouble(game: id, kind: .froze, seconds: seconds) }
+            case .forced: if let id { trouble = Trouble(game: id, kind: .froze, seconds: seconds); Diagnostics.shared.ended(id, "froze", seconds: seconds) }
             case .stuck: Problems.shared.show(tr("Игра не закрылась"), tr("Перезапусти Mac: так она закроется точно. Сохранения останутся."))
             }
         }
@@ -419,6 +432,7 @@ final class EngineStore {
         } else {
             now.stage = .timedOut
         }
+        if now.stage == .timedOut { Diagnostics.shared.ended(now.game.id, "noStart") }
         if now.stage == .timedOut { Journal.shared.warn("игра", "\(now.game.id) так и не открылась") }
         if launch != now { launch = now }
     }
@@ -635,6 +649,7 @@ final class EngineStore {
     }
 
     func showSteam(_ settings: Settings) {
+        control.hidesOverlay = !settings.showsOverlay
         // Окно могли закрыть только что, а список программ обновляется раз в несколько секунд.
         if perform == nil { steam = control.status() }
         // Steam уже открывается или ждёт входа: показываем его окно, а не запускаем ещё один.
@@ -785,6 +800,8 @@ final class EngineStore {
         whenReady { [self] in
             if let perform { return perform(.play(game.id)) }
             lightensSteam = settings.lightensSteam
+            control.hidesOverlay = !settings.showsOverlay
+            let arguments = LaunchArguments.split(settings.launchArguments[game.id] ?? "")
             let keys = options(games, settings)
             control.writeGameList(keys)
             Journal.shared.note("игра", "\(game.id) запускаю, режим «\(folders[game.id].flatMap { keys[$0] } ?? "обычный")»")
@@ -792,7 +809,7 @@ final class EngineStore {
             let screen = NSScreen.main?.frame.size ?? CGSize(width: 1710, height: 1112)
             Task {
                 if let folder { await control.applyScale(scale, folder: folder, screen: (Int(screen.width), Int(screen.height))) }
-                control.play(game.id, isRunning: isRunning)
+                control.play(game.id, arguments: arguments, isRunning: isRunning)
             }
         }
     }
@@ -839,15 +856,21 @@ final class EngineStore {
             let isTwelve = usesDirectX12(game, settings)
             if isTwelve { keys.append("dx12") }
             if settings.acceleratesOldMath, !isTwelve, Self.canAccelerate(game), !settings.plainMathGames.contains(game.id) { keys.append("x87") }
+            if !isTwelve, settings.calmGames.contains(game.id) { keys.append("calm") }
             // Предел кадров и увеличение делает DXMT, а в режиме DirectX 12 вместо него работает D3DMetal.
-            if speed.frameLimit > 0, !isTwelve { keys.append("fps=\(speed.frameLimit)") }
+            let limit = speed.frameLimit > 0 ? speed.frameLimit : settings.matchesScreen ? screenRate() : 0
+            if limit > 0, !isTwelve { keys.append("fps=\(limit)") }
             // Unity растягивает картинку сама, повторное увеличение только замедлит.
             if speed.upscales, !isTwelve, speed.size != .full, !unityGames.contains(game.id) { keys.append(String(format: "fx=%.2f", 1 / speed.size.scale)) }
             if settings.showsFrameCounter { keys.append("hud") }
+            if settings.keepsJournal || Diagnostics.level(settings) == .extended { keys.append("trace") }
             result[folder] = keys.joined(separator: " ")
         }
+        modes = Dictionary(result.map { ($0.key.lowercased(), $0.value) }) { $1 }
         return result
     }
+
+    func kind(of id: Int) -> GameKind? { folders[id].flatMap { GameKind(folder: home.gameFolder($0)) } }
 
     func measureLoad() async {
         guard perform == nil, phase == .ready else { return }
