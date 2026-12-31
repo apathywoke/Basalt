@@ -72,22 +72,25 @@ enum Health {
                 "DirectX 12: \(engine.directX12.logText)", "Steam: \(engine.connection)", "игр в движке: \(engine.installs.count)", "Rosetta: \(EngineInstaller.hasRosetta)"].joined(separator: "\n") + "\n" // журнал
     }
 
-    /// Собирает отчёт и спрашивает, куда сохранить. Отправляет его сам человек, если захочет.
-    static func saveReport(_ engine: EngineStore) async {
+    /// Собирает отчёт и спрашивает, куда сохранить. Отправляет его сам человек, если захочет. `false`: файла нет, человек передумал.
+    @discardableResult
+    static func saveReport(_ engine: EngineStore, problem: String? = nil) async -> Bool {
         let system = system(engine), crash = lastCrash
         do {
-            let archive = try await Task.detached(priority: .userInitiated) { try Journal.shared.makeReport(system: system, crash: crash) }.value
+            let archive = try await Task.detached(priority: .userInitiated) { try Journal.shared.makeReport(system: system, crash: crash, problem: problem) }.value
             defer { try? FileManager.default.removeItem(at: archive.deletingLastPathComponent()) }
             let panel = NSSavePanel()
             panel.nameFieldStringValue = archive.lastPathComponent
             panel.message = tr("Внутри журнал Basalt, сообщения Steam и сведения о Mac. Имени, почты и паролей там нет.")
-            guard await panel.begin() == .OK, let target = panel.url else { return }
+            guard await panel.begin() == .OK, let target = panel.url else { return false }
             try? FileManager.default.removeItem(at: target)
             try FileManager.default.copyItem(at: archive, to: target)
             NSWorkspace.shared.activateFileViewerSelecting([target])
+            return true
         } catch {
             Journal.shared.fail("отчёт", "не собрался", error)
             Problems.shared.show(tr("Отчёт не сохранился"), tr("Попробуй ещё раз или выбери другую папку."))
+            return false
         }
     }
 }

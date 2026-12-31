@@ -344,6 +344,7 @@ struct Settings: Codable, Equatable {
     var checksUpdates = true
     /// Журнал работы на этом Mac. Никуда не отправляется.
     var keepsJournal = true
+    var notifiesDownloads = true
     var showsFrameCounter = false
     var acceleratesOldMath = true
     /// Игры, для которых ускорение старых вычислений выключено вручную.

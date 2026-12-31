@@ -44,12 +44,24 @@ enum SpeedVerdict: Equatable {
 
     var text: String {
         switch self {
-        case .fps(let value) where value >= SpeedEstimate.ceiling: "\(SpeedEstimate.ceiling)+ FPS"
-        case .fps(let value) where value < 15: "< 15 FPS"
-        case .fps(let value): "≈ \(value) FPS"
+        // До первой игры это расчёт, а не замер, поэтому числа не обещаем.
+        case .fps(50...): tr("Хорошая производительность")
+        case .fps(30...): tr("Нормальная производительность")
+        case .fps: tr("Низкая производительность")
         case .measured(let value): "\(value) FPS"
         case .blocked: tr("Не запустится")
-        case .needsDirectX12: "DirectX 12"
+        case .needsDirectX12: tr("Нужен DirectX 12")
+        }
+    }
+
+    /// На странице игры слово «производительность» уже стоит в заголовке.
+    var shortText: String {
+        switch self {
+        case .fps(50...): tr("Хорошая")
+        case .fps(30...): tr("Нормальная")
+        case .fps: tr("Низкая")
+        case .measured, .blocked: text
+        case .needsDirectX12: tr("Нужно дополнение")
         }
     }
 
@@ -72,7 +84,8 @@ enum SpeedVerdict: Equatable {
         case .measured(50...): tr("Идёт плавно")
         case .measured(28...): tr("Идёт нормально")
         case .measured: tr("Игре тяжело на этом Mac")
-        case .blocked, .needsDirectX12: nil
+        case .needsDirectX12: "DirectX 12"
+        case .blocked: nil
         }
     }
 }
@@ -95,22 +108,26 @@ struct SpeedBadge: View {
 
     var body: some View {
         if case .downloading(let part) = store.copy(of: game, engine)?.state {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold))
-                Text(part.map { "\(Int($0 * 100))%" } ?? tr("Скачивается")).font(.system(size: 11, weight: .semibold)).monospacedDigit()
-            }
-            .padding(.horizontal, 9).frame(height: 24)
-            .background(.black.opacity(0.72), in: .capsule)
-            .padding(8)
+            label(Loads.shared.item(game.id)?.badgeText ?? part.map { "\(Int($0 * 100))%" } ?? tr("Скачивается")) { Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold)) }
+        } else if store.needsSteam(game, engine) {
+            label(tr("Нужен Steam")) { Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 10, weight: .bold)) }
         } else if preferences.showsSpeed, let verdict = speed.verdict(for: game, isNative: store.runsNatively(game, engine), hasDirectX12: engine.hasDirectX12, measured: engine.history.fps(of: game.id)) {
-            HStack(spacing: 5) {
-                Circle().fill(verdict.color).frame(width: 7, height: 7)
-                Text(verdict.text).font(.system(size: 11, weight: .semibold)).monospacedDigit()
-            }
-            .padding(.horizontal, 9).frame(height: 24)
-            .background(.black.opacity(0.72), in: .capsule)
-            .padding(8)
+            label(verdict.text) { Circle().fill(verdict.color).frame(width: 7, height: 7) }
         }
+    }
+
+    /// Длинная подпись на узкой обложке встаёт в две строки, а на самой маленькой ещё и мельче.
+    private func label(_ text: String, @ViewBuilder mark: () -> some View) -> some View {
+        let mark = mark(), lines = text.split(separator: " ", maxSplits: 1).joined(separator: "\n")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) { mark; Text(text).lineLimit(1).fixedSize() }
+            HStack(spacing: 6) { mark; Text(lines).fixedSize() }
+            HStack(spacing: 5) { mark; Text(lines).font(.system(size: 9.5, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.7) }
+        }
+        .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(.black.opacity(0.72), in: .rect(cornerRadius: 12, style: .continuous))
+        .padding(6)
     }
 }
 
@@ -233,7 +250,7 @@ struct CardCaption: View {
                 if preferences.showsTitles { Text(game.name).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
                 if !details.isEmpty { Text(details).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).lineLimit(1) }
             }
-            .padding(.trailing, copy == nil ? 0 : 34)
+            .padding(.trailing, store.canRemove(game, engine) ? 34 : 0)
         }
     }
 }
@@ -264,7 +281,7 @@ struct GameMenu: ViewModifier {
                 Menu(tr("В папку")) { FolderMenu(game: game) }
                 Divider()
                 Button(tr("Скрыть из библиотеки")) { navigator.hide(game, preferences) }
-                if store.copy(of: game, engine) != nil { Button(tr("Удалить с диска…"), role: .destructive) { navigator.removing = game } }
+                if store.canRemove(game, engine) { Button(tr("Удалить с диска…"), role: .destructive) { navigator.removing = game } }
             }
     }
 
@@ -272,7 +289,7 @@ struct GameMenu: ViewModifier {
         let size = store.size(of: game, engine)?.shortSizeText
         let verdict = preferences.showsSpeed ? speed.verdict(for: game, isNative: store.runsNatively(game, engine), hasDirectX12: engine.hasDirectX12, measured: engine.history.fps(of: game.id))?.text : nil
         var progress: String?
-        if case .downloading(let part) = store.copy(of: game, engine)?.state { progress = part.map { tr("Скачивается, \(Int($0 * 100))%") } ?? tr("Скачивается") }
+        if case .downloading(let part) = store.copy(of: game, engine)?.state { progress = Loads.shared.item(game.id)?.shortText(others: 0) ?? part.map { tr("Скачивается, \(Int($0 * 100))%") } ?? tr("Скачивается") }
         return [game.name, progress, game.playtimeText, size, verdict].compactMap(\.self).joined(separator: ", ")
     }
 }
@@ -294,7 +311,7 @@ struct CoverCard: View {
         .buttonStyle(.plain)
         .modifier(GameMenu(game: game))
         // Отдельно от карточки: кнопка внутри кнопки не нажимается.
-        .overlay(alignment: .bottomTrailing) { if store.copy(of: game, engine) != nil { RemoveButton(game: game).padding(.bottom, 3) } }
+        .overlay(alignment: .bottomTrailing) { if store.canRemove(game, engine) { RemoveButton(game: game).padding(.bottom, 3) } }
     }
 }
 
@@ -334,14 +351,14 @@ struct WideCard: View {
                         }
                         .padding(16)
                     }
-                    .overlay(alignment: .topTrailing) { if preferences.showsBadges { CardBadges(game: game).padding(.trailing, copy == nil ? 0 : 34) } }
+                    .overlay(alignment: .topTrailing) { if preferences.showsBadges { CardBadges(game: game).padding(.trailing, store.canRemove(game, engine) ? 34 : 0) } }
                     .overlay(alignment: .topLeading) { SpeedBadge(game: game) }
                     .clipped()
             }
         }
         .buttonStyle(.plain)
         .modifier(GameMenu(game: game))
-        .overlay(alignment: .topTrailing) { if copy != nil { RemoveButton(game: game).padding(6) } }
+        .overlay(alignment: .topTrailing) { if store.canRemove(game, engine) { RemoveButton(game: game).padding(6) } }
     }
 }
 

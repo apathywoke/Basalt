@@ -11,7 +11,7 @@ final class EngineStore {
     }
 
     enum Action: Equatable {
-        case installEngine, restartSteam, pauseInstallation, cancelInstallation, removeSteam(withGames: Bool), showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int)
+        case installEngine, restartSteam, showDownloads, enableDownloads(Bool), pauseInstallation, cancelInstallation, removeSteam(withGames: Bool), showSteam, quitSteam, signOut, closeSteamWindow, install(Int), uninstall(Int), play(Int), endGame
         case connectDirectX12, installDirectX12, disconnectDirectX12
     }
 
@@ -23,7 +23,7 @@ final class EngineStore {
     /// Что показать на странице игры для Windows.
     enum GameState: Equatable {
         case blocked, engineMissing, engineInstalling(EngineStep, DownloadProgress?), enginePaused(DownloadProgress), engineFailed(String)
-        case signIn, missing, downloading(Double?), ready, starting, running, closedEarly
+        case opening, signIn, missing, downloading(Double?), ready, starting, running, ending, closedEarly
     }
 
     /// Связь со Steam для индикатора в меню и настройках.
@@ -43,6 +43,15 @@ final class EngineStore {
         /// Версия для Mac: её открывает обычный Steam, без движка.
         var isNative = false
         var stage: Stage
+    }
+
+    /// Что пошло не так с игрой, которая только что закрылась.
+    struct Trouble: Equatable {
+        let game: Int
+        let kind: GameProblem
+        /// Коды, с которыми закрылись её программы.
+        var codes: [Int] = []
+        var seconds = 0
     }
 
     private(set) var phase: Phase { didSet { if phase.logText != oldValue.logText { Journal.shared.note("движок", phase.logText) } } }
@@ -85,8 +94,37 @@ final class EngineStore {
     private var starting: (id: Int, since: Date, before: InstallState?)?
     private var running: (folder: String, since: Date)?
     private var closedEarly: Int?
+    /// Сбой, о котором ещё не рассказали.
+    private(set) var trouble: Trouble?
+    /// Папка игры, которую закрываем по просьбе.
+    private var ending: String?
+    private var hang = HangWatch()
+    /// Игра на экране, а картинка не меняется.
+    private(set) var isHung = false
+    /// Игра, ради которой ставят Steam: после входа её установка начнётся сама. Помним и после перезапуска.
+    private(set) var wanted: Int? {
+        didSet {
+            guard wanted != oldValue else { return }
+            try? FileManager.default.createDirectory(at: home.root, withIntermediateDirectories: true)
+            if let wanted { try? "\(wanted)".write(to: wantedFile, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(at: wantedFile) }
+        }
+    }
+    private var wantedFile: URL { home.root.appending(path: "next.txt") }
+    private var signedSince: Date?
+    /// Этот Steam уже пускал внутрь: пропавшая связь не повод его перезапускать.
+    private var wasSignedIn = false
+    private var goneSince: Date?
+    @ObservationIgnored private var lookups = 0
+    @ObservationIgnored private var applied = 0
     /// Когда мы запустили Steam. Пока он открывается, второй раз запускать нельзя.
     private var steamStarted: Date?
+    /// Сколько раз Basalt сам открыл Steam заново, потому что окна входа не было.
+    private(set) var reopened = 0
+    private var isReopening = false
+    /// Сколько ждать окна. После второй попытки решает человек: у него остаётся кнопка «Открыть заново».
+    var windowPatience: [TimeInterval] = [60, 90]
+    /// Просьба, с которой открывали Steam. Если его придётся открыть заново, повторим её после входа.
+    private var request: (() -> Void)?
     /// Просьба, которую выполним, когда Steam откроется и вход будет выполнен.
     private var waiting: (() -> Void)?
     private var installation: Task<Void, Never>?
@@ -97,11 +135,13 @@ final class EngineStore {
     var perform: ((Action) -> Void)?
 
     private let home: EngineHome
+    /// Библиотеки, которые пришли вместе с Basalt.
+    private let support: URL
     private var control: WindowsSteam
     private let library: Steam
 
-    init(home: EngineHome = EngineHome()) {
-        self.home = home
+    init(home: EngineHome = EngineHome(), support: URL? = nil) {
+        (self.home, self.support) = (home, support ?? Bundle.main.resourceURL ?? URL(filePath: "/"))
         var control = WindowsSteam(home: home)
         control.onFailure = { _ in
             Task { @MainActor in Problems.shared.show(tr("Steam не запускается"), tr("Перезапусти Mac и попробуй ещё раз. Если не поможет, собери отчёт в настройках.")) }
@@ -113,14 +153,15 @@ final class EngineStore {
         history = PlayHistory(file: home.root.appending(path: "played.json"))
         // Basalt закрыли посреди загрузки: предложим продолжить.
         if phase == .missing, let left = installer.unfinished, left.received < left.total { phase = .paused(left) }
+        wanted = (try? String(contentsOf: wantedFile, encoding: .utf8)).flatMap { Int($0) }
         self.control.onClose = { [weak self] in Task { @MainActor in self?.steamClosed() } }
     }
 
     private var installer: EngineInstaller {
-        EngineInstaller(home: home, support: Bundle.main.resourceURL ?? URL(filePath: "/"))
+        EngineInstaller(home: home, support: support)
     }
 
-    private var twelve: DirectX12 { DirectX12(home: home, support: Bundle.main.resourceURL ?? URL(filePath: "/")) }
+    private var twelve: DirectX12 { DirectX12(home: home, support: support) }
 
     // MARK: - Состояние
 
@@ -128,12 +169,25 @@ final class EngineStore {
         if phase == .ready {
             do { try installer.refreshSupportFiles() } catch {
                 Journal.shared.fail("движок", "файлы Basalt не обновились", error)
-                Problems.shared.show(tr("Не удалось обновить движок"), tr("Игры могут работать хуже. Закрой Basalt и открой ещё раз."))
+                Problems.shared.show(tr("Не удалось обновить файлы для игр Windows"), tr("Игры могут работать хуже. Закрой Basalt и открой ещё раз."))
             }
             await rebuildDirectX12()
         }
-        await refresh()
+        await look()
     }
+
+    /// Что стоит на диске. Нужно раньше остального: от этого зависит, какую игру предложить первой.
+    func look() async { if phase == .ready { await refresh() } else { readKept() } }
+
+    /// Steam удалён, а игры остались: показываем их, хотя запустить пока нечем.
+    private func readKept() {
+        guard phase != .ready, keepsGames, perform == nil else { return }
+        installs = library.installs().filter { $0.value == .installed }
+        sizes = library.installSizes()
+    }
+
+    /// Игра цела, но без Steam не откроется.
+    func isKept(_ id: Int) -> Bool { phase != .ready && installs[id] == .installed }
 
     /// После переустановки движка или обновления Basalt режим собирается заново. Запущенную игру не трогаем.
     private func rebuildDirectX12() async {
@@ -147,16 +201,24 @@ final class EngineStore {
     func refresh(games: [Game] = [], settings: Settings? = nil) async {
         guard phase == .ready, perform == nil else { return }
         let control = control, library = library, home = home, known = folders
+        lookups += 1
+        let lookup = lookups
         checkDirectX12()
         let (status, manifests, names, weights, unity) = await Task.detached(priority: .utility) {
             let names = library.installFolders()
             let unity = names == known ? nil : Set(names.filter { UnityGame(folder: home.gameFolder($0.value)) != nil }.keys)
             return (control.status(), library.installs(), names, library.installSizes(), unity)
         }.value
+        // Проверки идут внахлёст: опоздавшая не должна вернуть вчерашний день.
+        guard lookup > applied else { return }
+        applied = lookup
         if let unity { unityGames = unity }
         if let settings { lightensSteam = settings.lightensSteam }
         update(status: status, installs: manifests, folders: names, sizes: weights)
-        if status.runningFolder == nil {
+        if let folder = status.runningFolder {
+            let shown = await Task.detached(priority: .utility) { control.framesShown(in: folder) }.value
+            watch(frames: shown?.frames, isInFront: shown != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == shown?.pid)
+        } else {
             let sessions = await Task.detached(priority: .utility) { control.takeSessions() }.value
             for session in sessions { record(session) }
         }
@@ -170,8 +232,19 @@ final class EngineStore {
         history.add(id, seconds: session.seconds, fps: session.fps, slowShare: session.slowShare, ended: session.ended)
     }
 
+    func watch(frames: Int?, isInFront: Bool, now: Date = Date()) {
+        hang.add(frames: frames, isInFront: isInFront, at: now)
+        guard hang.isHung != isHung else { return }
+        isHung = hang.isHung
+        if isHung { Journal.shared.warn("игра", "\(running.map { number($0.folder) } ?? "?") на экране, но картинка не меняется") } else { Journal.shared.note("игра", "картинка снова меняется") }
+    }
+
+    /// Подождать ещё: спросим снова, если за это время ничего не изменится.
+    func keepWaiting() { (hang, isHung) = (HangWatch(), false) }
+
     /// Отдельно от чтения с диска, чтобы проверить переходы без Windows.
     func update(status: WindowsSteam.Status, installs: [Int: InstallState], folders: [Int: String], sizes: [Int: Int64] = [:], now: Date = Date()) {
+        Notices.shared.follow(self.installs, installs)
         if self.installs != installs { self.installs = installs }
         self.folders = folders
         if self.sizes != sizes { self.sizes = sizes }
@@ -179,6 +252,7 @@ final class EngineStore {
         if let folder = status.runningFolder {
             if running?.folder != folder {
                 running = (folder, now)
+                (trouble, closedEarly, hang, isHung) = (nil, nil, HangWatch(), false)
                 Journal.shared.note("игра", "\(number(folder)) открылась")
                 if lightensSteam { if let perform { perform(.closeSteamWindow) } else { control.closeWindow() } }
             }
@@ -186,9 +260,14 @@ final class EngineStore {
         } else if let ended = running {
             let seconds = Int(now.timeIntervalSince(ended.since))
             Journal.shared.note("игра", "\(number(ended.folder)) закрылась через \(seconds) с", seconds < 20 ? .warning : .info)
-            // Игра, закрывшаяся за несколько секунд, скорее всего не запустилась.
-            if now.timeIntervalSince(ended.since) < 20 { closedEarly = folders.first { $0.value.lowercased() == ended.folder }?.key }
-            running = nil
+            let id = folders.first { $0.value.lowercased() == ended.folder }?.key
+            // Закрывали сами: быстрый конец тут не ошибка.
+            if ending == nil {
+                // Игра, закрывшаяся за несколько секунд, скорее всего не запустилась.
+                if seconds < 20 { closedEarly = id }
+                if let id { checkExit(of: id, since: ended.since, seconds: seconds) }
+            }
+            (running, hang, isHung) = (nil, HangWatch(), false)
             cleanUp(after: DateInterval(start: ended.since - 60, end: max(now, ended.since)))
             if let launched, launched.id == closedEarly { launch = Launch(game: launched, stage: .closedEarly) }
         }
@@ -197,28 +276,133 @@ final class EngineStore {
         if let waiting = starting, now.timeIntervalSince(waiting.since) > (status.isSignedIn ? 90 : 240) || installs[waiting.id] != waiting.before { starting = nil }
         if steam != status { steam = status }
         followLaunch()
+        goneSince = status.isRunning ? nil : goneSince ?? now
+        if !status.isRunning { wasSignedIn = false }
+        // Закрываем его, чтобы открыть заново: просьбы достанутся новому.
+        if isReopening { return updateConnection(now) }
         if status.isSignedIn {
-            steamStarted = nil
+            (steamStarted, request, reopened, wasSignedIn) = (nil, nil, 0, true)
             let action = waiting
             waiting = nil
             action?()
-        } else if let since = steamStarted, now.timeIntervalSince(since) > 60, !status.isRunning {
+        } else if let since = steamStarted, now.timeIntervalSince(since) > 60, let goneSince, now.timeIntervalSince(goneSince) >= 20 {
+            // Обновляясь, Steam на несколько секунд закрывается сам, это не в счёт.
             (steamStarted, waiting) = (nil, nil)
         }
         updateConnection(now)
+        followWanted(now)
+        followWindow(now)
     }
+
+    /// Steam работает, а войти негде: открываем его заново. Во второй раз всё уже прогрето, и окно появляется быстро.
+    private func followWindow(_ now: Date) {
+        guard steam.isRunning, !steam.isSignedIn, !wasSignedIn, !isReopening, !isClosingSteam,
+              windowPatience.indices.contains(reopened), steam.window.isStuck(at: now, patience: windowPatience[reopened]) else { return }
+        guard steam.runningFolder == nil, !isLeaving, !isRemovingSteam else { return }
+        reopened += 1
+        Journal.shared.warn("Steam", "окна входа нет, открываем заново, попытка \(reopened), \(steam.window)")
+        restartSteam()
+        if starting != nil { starting?.since = now }
+    }
+
+    /// Steam записывает код выхода не сразу.
+    private func checkExit(of id: Int, since: Date, seconds: Int) {
+        guard perform == nil else { return }
+        let control = control
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            let codes = await Task.detached(priority: .utility) { control.exitCodes(of: id, since: since) }.value
+            gameEnded(id, codes: codes, seconds: seconds)
+        }
+    }
+
+    func gameEnded(_ id: Int, codes: [Int], seconds: Int) {
+        guard !codes.isEmpty else { return }
+        let hasCrashed = codes.contains(where: WindowsSteam.isCrash)
+        Journal.shared.note("игра", "\(id): коды выхода \(codes.map(String.init).joined(separator: ", "))", hasCrashed ? .warning : .info)
+        guard hasCrashed, running == nil else { return }
+        trouble = Trouble(game: id, kind: seconds < 20 ? .noStart : .crashed, codes: codes, seconds: seconds)
+    }
+
+    func forgetTrouble() { trouble = nil }
+
+    /// Человек уже подтвердил: просим игру закрыться, а если она молчит 15 секунд, останавливаем.
+    func endGame() {
+        guard let folder = steam.runningFolder, ending == nil else { return }
+        ending = folder
+        if let perform { return perform(.endGame) }
+        let control = control, since = (running?.since ?? Date()) - 60, id = folders.first { $0.value.lowercased() == folder }?.key
+        Task {
+            Journal.shared.note("игра", "\(number(folder)): закрываем по просьбе")
+            let result = await control.endGame(folder, since: since)
+            Journal.shared.note("игра", result == .closed ? "закрылась сама" : result == .forced ? "не ответила за 15 с, остановлена" : "не остановилась", result == .closed ? .info : .warning) // журнал
+            let seconds = Int(Date().timeIntervalSince(since)) - 60
+            await refresh()
+            ending = nil
+            switch result {
+            case .closed: break
+            case .forced: if let id { trouble = Trouble(game: id, kind: .froze, seconds: seconds) }
+            case .stuck: Problems.shared.show(tr("Игра не закрылась"), tr("Перезапусти Mac: так она закроется точно. Сохранения останутся."))
+            }
+        }
+    }
+
+    // MARK: - Установка вместе со Steam
+
+    /// Ставит Steam, а после входа и саму игру.
+    func installWithSteam(_ game: Game) {
+        if !isKept(game.id) { wanted = game.id }
+        installEngine()
+    }
+
+    /// Вход со страницы игры: если её ещё нет, после него начнётся установка.
+    func signIn(for game: Game, _ settings: Settings) {
+        // Steam уже открывают ради этой игры: вторая просьба открыла бы второй вопрос об установке.
+        if installs[game.id] == nil, starting?.id != game.id { wanted = game.id }
+        showSteam(settings)
+    }
+
+    func forgetWanted() { wanted = nil }
+
+    /// Сразу после входа Steam ещё открывает свои окна и просьбу может пропустить, поэтому даём ему несколько секунд.
+    private func followWanted(_ now: Date) {
+        signedSince = steam.isSignedIn ? signedSince ?? now : nil
+        guard phase == .ready, let id = wanted else { return }
+        // Сейчас запускают или идёт другая игра: установка подождёт.
+        if installs[id] != nil { wanted = nil } else if starting == nil, steam.runningFolder == nil, let signedSince, now.timeIntervalSince(signedSince) >= 5 {
+            Journal.shared.note("игра", "\(id): Steam готов, продолжаем установку")
+            install(id)
+        }
+    }
+
+    /// Ждём Steam. В это время смотреть за ним нужно, даже если впереди его окно, а не Basalt.
+    var isExpecting: Bool { phase == .ready && (starting != nil || waiting != nil || steamStarted != nil || wanted != nil && steam.isRunning) }
 
     private func updateConnection(_ now: Date = Date()) {
         if steam.isRunning, !steam.isSignedIn { offlineSince = offlineSince ?? now } else { offlineSince = nil }
         let new: Connection = if phase != .ready { .library }
             else if isLeaving { .leaving }
             else if steam.isSignedIn { .signedIn }
-            else if steam.isRunning { !steam.hasSavedLogin ? .signedOut : now.timeIntervalSince(offlineSince ?? now) < 60 ? .connecting : .offline }
+            else if steam.isRunning {
+                if steam.hasSavedLogin { now.timeIntervalSince(offlineSince ?? now) < 60 ? .connecting : .offline }
+                else { isWindowComing(now) ? .connecting : .signedOut }
+            }
             else if steamStarted != nil { .connecting }
             else { steam.hasSavedLogin ? .saved : .signedOut }
         if connection != new {
             Journal.shared.note("Steam", "связь: \(new)", new == .offline ? .warning : .info)
             connection = new
+        }
+    }
+
+    /// Окна входа ещё нет, но оно вот-вот будет: просить «войди» рано.
+    private func isWindowComing(_ now: Date) -> Bool {
+        if isReopening { return true }
+        return switch steam.window {
+        case .shown: false
+        case .loading: windowPatience.indices.contains(reopened)
+        // Обновление Steam занимает несколько минут. Дольше держать человека без кнопок не будем.
+        case .preparing: now.timeIntervalSince(offlineSince ?? now) < 300
         }
     }
 
@@ -290,12 +474,13 @@ final class EngineStore {
         case .failed(let text): return .engineFailed(text)
         case .ready: break
         }
-        if let folder = steam.runningFolder, folder == name(game.id) { return .running }
-        if steam.isRunning, !steam.isSignedIn { return .signIn }
-        if starting?.id == game.id { return .starting }
+        if let folder = steam.runningFolder, folder == name(game.id) { return ending == folder ? .ending : .running }
+        if steam.isRunning, !steam.isSignedIn { return connection == .connecting ? .opening : .signIn }
+        if wanted == game.id, !steam.isRunning, steamStarted != nil { return .opening }
+        if starting?.id == game.id || wanted == game.id && steam.isSignedIn { return .starting }
         switch installs[game.id] {
         case .installed: return closedEarly == game.id ? .closedEarly : .ready
-        case .downloading(let part): return .downloading(part)
+        case .downloading: if case .downloading(let part) = installs[game.id]!.counted(game.id) { return .downloading(part) } else { return .downloading(nil) }
         case nil: return .missing
         }
     }
@@ -338,6 +523,7 @@ final class EngineStore {
     }
 
     func cancelInstallation() {
+        wanted = nil
         if let perform { return perform(.cancelInstallation) }
         if let installation {
             forgetsDownloads = true
@@ -354,7 +540,7 @@ final class EngineStore {
     func removeSteam(withGames: Bool) {
         guard canRemoveSteam else { return }
         if let perform { return perform(.removeSteam(withGames: withGames)) }
-        (waiting, starting, steamStarted, launch, launched, signOutFailed) = (nil, nil, nil, nil, nil, false)
+        (waiting, request, starting, steamStarted, launch, launched, signOutFailed, wanted, trouble) = (nil, nil, nil, nil, nil, nil, false, nil, nil)
         isRemovingSteam = true
         isLeaving = phase == .ready
         updateConnection()
@@ -377,7 +563,7 @@ final class EngineStore {
             phase = home.isReady ? .ready : .missing
             if phase == .missing { update(status: WindowsSteam.Status(), installs: [:], folders: [:]) }
             checkDirectX12()
-            await refresh()
+            await look()
         }
     }
 
@@ -409,7 +595,7 @@ final class EngineStore {
         case .notApple: return tr("Это не тот файл. Нужен \(DirectX12.fileName) с сайта Apple.")
         case .otherVersion(let found): return tr("Это версия \(found), а Basalt работает с \(DirectX12.version). Скачай её по кнопке ниже.")
         case .unreadable: return tr("Файл не открылся. Возможно, он скачался не до конца. Скачай его ещё раз.")
-        case .engineVersion: return tr("Файлы движка изменены. Удали движок и установи его ещё раз.")
+        case .engineVersion: return tr("Файлы Steam от Basalt изменены. Удали его в «Магазинах» и установи ещё раз.")
         case nil: break
         }
         return switch error as? EngineProblem {
@@ -458,11 +644,44 @@ final class EngineStore {
         control.showWindow(isRunning: steam.isRunning)
     }
 
+    /// Пауза и продолжение всех загрузок этого Steam. Закрытый Steam откроется в фоне и продолжит сам.
+    func enableDownloads(_ isOn: Bool) {
+        if perform == nil { steam = control.status() }
+        if !steam.isRunning {
+            guard isOn, !isSteamOpening else { return }
+            // Сам не войдёт: без окна входа не обойтись.
+            guard steam.hasSavedLogin else { return showDownloads() }
+            markStarted()
+        }
+        Loads.shared.ask(isOn)
+        if let perform { return perform(.enableDownloads(isOn)) }
+        Journal.shared.note("загрузка", isOn ? "продолжаем по просьбе" : "пауза по просьбе") // журнал
+        control.enableDownloads(isOn, isRunning: steam.isRunning)
+    }
+
+    /// Окно загрузок Steam. Закрытый Steam откроется и продолжит то, что не докачал.
+    func showDownloads() {
+        if perform == nil { steam = control.status() }
+        if isSteamOpening { return perform == nil ? activateSteam() : () }
+        let isRunning = steam.isRunning
+        markStarted()
+        if let perform { return perform(.showDownloads) }
+        control.showDownloads(isRunning: isRunning)
+        guard isRunning else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            activateSteam()
+        }
+    }
+
     /// Окно Steam не видно или оно чёрное: закрываем его и открываем с нашими настройками.
     func restartSteam() {
-        guard steam.runningFolder == nil, !isLeaving, !isRemovingSteam else { return }
+        guard steam.runningFolder == nil, !isLeaving, !isRemovingSteam, !isReopening, !isClosingSteam else { return }
+        // То, ради чего Steam открывали, сделаем после входа.
+        waiting = waiting ?? request
         if let perform { return perform(.restartSteam) }
         // Кнопка входа на это время уступает место «Открываю Steam».
+        isReopening = true
         steamStarted = Date()
         steam = WindowsSteam.Status()
         updateConnection()
@@ -473,7 +692,9 @@ final class EngineStore {
             for _ in 0..<8 where control.status().isRunning { try? await Task.sleep(for: .seconds(1)) }
             // Не послушался: останавливаем вместе со службами Windows. Игра не идёт, терять нечего.
             if control.status().isRunning { await home.stop() }
-            steamStarted = Date()
+            // Весть о закрытии прежнего Steam приходит чуть позже и не должна достаться новому.
+            try? await Task.sleep(for: .seconds(1))
+            (isReopening, steamStarted) = (false, Date())
             control.showWindow(isRunning: false)
         }
     }
@@ -492,23 +713,23 @@ final class EngineStore {
 
     /// Steam и все службы Windows. Игра при этом не должна идти.
     func quitSteam() {
-        guard steam.runningFolder == nil, !isClosingSteam else { return }
+        guard steam.runningFolder == nil, !isClosingSteam, !isReopening else { return }
         if let perform { return perform(.quitSteam) }
         isClosingSteam = true
         let control = control
         Task {
             Journal.shared.note("Steam", "закрываем вместе со службами Windows")
             await control.quitCompletely()
-            (isClosingSteam, steamStarted, waiting, load) = (false, nil, nil, nil)
+            (isClosingSteam, steamStarted, waiting, load, request, reopened) = (false, nil, nil, nil, nil, 0)
             await refresh()
         }
     }
 
-    var canSignOut: Bool { !isLeaving && !isRemovingSteam && steam.runningFolder == nil }
+    var canSignOut: Bool { !isLeaving && !isReopening && !isRemovingSteam && steam.runningFolder == nil }
 
     func signOut() {
         guard canSignOut else { return }
-        (waiting, starting, steamStarted, launch, signOutFailed) = (nil, nil, nil, nil, false)
+        (waiting, request, starting, steamStarted, launch, signOutFailed) = (nil, nil, nil, nil, nil, false)
         if let perform { return perform(.signOut) }
         isLeaving = true
         updateConnection()
@@ -521,15 +742,28 @@ final class EngineStore {
     }
 
     func install(_ game: Game) {
-        starting = (game.id, Date(), installs[game.id])
+        Notices.shared.expect(game.id)
+        if steam.isSignedIn { return install(game.id) }
+        // Сначала вход, а игру попросим после него. Так просьба дойдёт один раз, даже если Basalt тем временем закроют.
+        wanted = game.id
+        if isSteamOpening { return }
+        markStarted()
+        if let perform { return perform(.showSteam) }
+        control.showWindow(isRunning: false)
+    }
+
+    private func install(_ id: Int) {
+        if wanted == id { wanted = nil }
+        Notices.shared.expect(id)
+        starting = (id, Date(), installs[id])
         whenReady { [self] in
-            if let perform { return perform(.install(game.id)) }
-            control.install(game.id, isRunning: steam.isRunning)
+            if let perform { return perform(.install(id)) }
+            control.install(id, isRunning: steam.isRunning)
         }
     }
 
     func uninstall(_ game: Game) {
-        guard state(of: game) != .running else { return }
+        guard phase == .ready, steam.runningFolder == nil || steam.runningFolder != name(game.id) else { return }
         (removing, removalAsked) = (game.id, Date())
         whenReady { [self] in
             if let perform { return perform(.uninstall(game.id)) }
@@ -543,7 +777,7 @@ final class EngineStore {
     }
 
     func play(_ game: Game, games: [Game], settings: Settings) {
-        closedEarly = nil
+        (closedEarly, trouble) = (nil, nil)
         launched = game
         history.latest = nil
         launch = Launch(game: game, stage: steam.isSignedIn ? .game : .steam)
@@ -567,8 +801,10 @@ final class EngineStore {
 
     /// Steam закрылся, например человек закрыл окно входа. Ждать, что он вот-вот откроется, больше незачем.
     func steamClosed() {
+        // Закрыли сами, чтобы открыть заново: ждать есть чего.
+        if isReopening { return }
         if perform == nil, control.status().isRunning { return }
-        (steamStarted, waiting, starting) = (nil, nil, nil)
+        (steamStarted, waiting, starting, request, reopened) = (nil, nil, nil, nil, 0)
         if launch?.isNative == false, launch?.stage == .steam { launch = nil }
         update(status: perform == nil ? control.status() : WindowsSteam.Status(), installs: installs, folders: folders, sizes: sizes)
     }
@@ -581,6 +817,7 @@ final class EngineStore {
 
     private func whenReady(_ action: @escaping () -> Void) {
         if isSteamOpening { waiting = action } else {
+            if !steam.isRunning { request = action }
             markStarted()
             action()
         }
@@ -630,6 +867,10 @@ final class EngineStore {
     func preview(_ launch: Launch?) { self.launch = launch }
     func preview(load: Int64?, isClosing: Bool = false) { (self.load, isClosingSteam) = (load, isClosing) }
     func preview(weight: EngineHome.Weight?, keepsGames: Bool = false, isRemoving: Bool = false) { (self.weight, self.keepsGames, isRemovingSteam) = (weight, keepsGames, isRemoving) }
+    func preview(kept: [Int: InstallState], sizes: [Int: Int64] = [:]) { (installs, self.sizes) = (kept, sizes) }
+    func preview(trouble: Trouble?, isHung: Bool = false) { (self.trouble, self.isHung) = (trouble, isHung) }
+    func preview(wanted: Int?) { self.wanted = wanted }
+    func endingDone() { ending = nil }
     func preview(unity: Set<Int>) { unityGames = unity }
     #endif
 

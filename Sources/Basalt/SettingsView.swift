@@ -3,14 +3,14 @@ import SwiftUI
 import WindowsEngine
 
 enum SettingsTab: String, CaseIterable {
-    case look, home, games, account
+    case general, look, home, games
 
     var title: String {
         switch self {
+        case .general: tr("Общие")
         case .look: tr("Оформление")
         case .home: tr("Главная и меню")
         case .games: tr("Игры")
-        case .account: tr("Язык и журнал")
         }
     }
 }
@@ -39,10 +39,10 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         switch navigator.settingsTab {
+                        case .general: GeneralSettings()
                         case .look: LookSettings()
                         case .home: HomeSettings()
                         case .games: GamesSettings()
-                        case .account: AccountSettings()
                         }
                     }
                     .frame(maxWidth: 760, alignment: .leading)
@@ -133,7 +133,7 @@ private struct LookSettings: View {
                     CheckChip(tr("Название"), $preferences.values.showsTitles)
                     CheckChip(tr("Время в игре"), $preferences.values.showsPlaytime)
                     CheckChip(tr("Размер на диске"), $preferences.values.showsSize)
-                    CheckChip(tr("Ожидаемый FPS"), $preferences.values.showsSpeed)
+                    CheckChip(tr("Производительность"), $preferences.values.showsSpeed)
                     CheckChip(tr("Значки"), $preferences.values.showsBadges)
                 }
             }
@@ -352,12 +352,14 @@ private struct GamesSettings: View {
     }
 }
 
-// MARK: - Язык и журнал
+// MARK: - Общие
 
-private struct AccountSettings: View {
+private struct GeneralSettings: View {
     @Environment(Preferences.self) private var preferences
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        @Bindable var preferences = preferences
         Panel(title: tr("Язык")) {
             Flow(spacing: 8) {
                 ForEach(AppLanguage.allCases, id: \.self) { language in
@@ -366,8 +368,18 @@ private struct AccountSettings: View {
             }
             Text(tr("Меню у верхнего края экрана сменит язык после перезапуска Basalt.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
         }
-        JournalPanel()
         AboutPanel()
+        Panel(title: tr("Уведомления")) {
+            Switch(tr("Сообщать, когда игра скачалась"), tr("Для игр, которые ставишь из Basalt, пока он открыт"), $preferences.values.notifiesDownloads)
+            if preferences.notifiesDownloads, Notices.shared.isDenied {
+                Line(tr("Уведомления выключены в настройках Mac"), tr("Включи их там для Basalt")) {
+                    Button(tr("Открыть настройки Mac")) { Notices.showSettings() }.buttonStyle(QuietButton())
+                }
+            }
+        }
+        // Человек мог сходить в настройки Mac и вернуться.
+        .task(id: scenePhase) { await Notices.shared.look() }
+        JournalPanel()
     }
 }
 
@@ -440,12 +452,10 @@ struct Chip: View {
     var dot: Color?
     var symbol: String?
     let action: () -> Void
-    @Environment(Preferences.self) private var preferences
-    @Environment(\.gameTint) private var gameTint
     @State private var isHovered = false
 
     var body: some View {
-        let accent = gameTint ?? preferences.accentRGB
+        // Выбранное просто светлее. Цветной на экране остаётся главная кнопка.
         Button(action: action) {
             HStack(spacing: 7) {
                 if let dot {
@@ -454,10 +464,10 @@ struct Chip: View {
                 if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)).frame(width: 12) }
                 Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize()
             }
-            .foregroundStyle(isSelected ? (accent.prefersBlackText ? .black : .white) : .white)
+            .foregroundStyle(.white.opacity(isSelected || isHovered ? 1 : 0.72))
             .padding(.horizontal, 13)
             .frame(height: 32)
-            .background(isSelected ? AnyShapeStyle(accent.color) : AnyShapeStyle(.white.opacity(isHovered ? 0.18 : 0.10)), in: .capsule)
+            .background(.white.opacity(isSelected ? 0.27 : isHovered ? 0.13 : 0.07), in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -483,12 +493,9 @@ struct Tile<Picture: View>: View {
     let isSelected: Bool
     let action: () -> Void
     @ViewBuilder var picture: Picture
-    @Environment(Preferences.self) private var preferences
-    @Environment(\.gameTint) private var gameTint
     @State private var isHovered = false
 
     var body: some View {
-        let accent = (gameTint ?? preferences.accentRGB).color
         Button(action: action) {
             VStack(spacing: 7) {
                 picture
@@ -501,8 +508,8 @@ struct Tile<Picture: View>: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: detail == nil ? nil : .infinity)
-            .background(isSelected ? AnyShapeStyle(accent.opacity(0.18)) : AnyShapeStyle(.white.opacity(isHovered ? 0.12 : 0.06)), in: .rect(cornerRadius: 14, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(isSelected ? accent : .white.opacity(0.08), lineWidth: isSelected ? 2 : 1).allowsHitTesting(false) }
+            .background(.white.opacity(isSelected ? 0.17 : isHovered ? 0.10 : 0.05), in: .rect(cornerRadius: 14, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(isSelected ? 0.7 : 0.08), lineWidth: isSelected ? 2 : 1).allowsHitTesting(false) }
             .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)

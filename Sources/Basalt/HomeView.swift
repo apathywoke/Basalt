@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(EngineStore.self) private var engine
     @Environment(Preferences.self) private var preferences
     @Environment(Navigator.self) private var navigator
 
@@ -14,7 +15,7 @@ struct HomeView: View {
 
     private var library: some View {
         let settings = preferences.values
-        let banner = store.banner(settings)
+        let banner = store.banner(settings, engine)
         return ScrollView {
             VStack(alignment: .leading, spacing: 38) {
                 if let banner {
@@ -25,7 +26,7 @@ struct HomeView: View {
                 }
                 if store.isCollecting { CollectingNote().padding(.horizontal, 32) }
                 ForEach(settings.homeSections, id: \.self) { section in
-                    let games = store.games(for: section, settings: settings).prefix(14)
+                    let games = store.games(for: section, settings: settings, banner: banner).prefix(14)
                     if !games.isEmpty {
                         row(section.title, isHistory: section == .recent) {
                             ForEach(games) { game in
@@ -99,9 +100,11 @@ struct FeaturedBanner: View {
                         PlayButton(game: game)
                         Button(tr("Подробнее")) { navigator.open(game) }.buttonStyle(QuietButton(height: 44))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(status.isCalm ? tr("В игре \(game.playtimeText)") : status.title).font(.system(size: 14, weight: .semibold))
-                            if let detail = status.isCalm ? game.lastPlayed.map({ tr("Последний запуск \($0.relativeText)") }) : status.detail {
-                                Text(detail).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                            // В случайную игру могли ни разу не играть: «0 минут» под ней ни о чём не говорит.
+                            let hasStory = status.isCalm && game.wasPlayed
+                            Text(hasStory ? tr("В игре \(game.playtimeText)") : status.title).font(.system(size: 14, weight: .semibold))
+                            if let detail = hasStory ? game.lastPlayed.map({ tr("Последний запуск \($0.relativeText)") }) : status.detail {
+                                Text(detail).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).lineLimit(4).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 460, alignment: .leading)
                             }
                         }
                         .padding(.leading, 6)
@@ -138,14 +141,12 @@ struct LibraryView: View {
     @Environment(EngineStore.self) private var engine
     @Environment(Preferences.self) private var preferences
     @Environment(Navigator.self) private var navigator
-    @State private var search = ""
     @State private var platform = PlatformFilter.all
-    @FocusState private var isSearching: Bool
-    @Environment(\.isPageShown) private var isPageShown
 
     var body: some View {
         let folder = folderID.flatMap(preferences.folder)
-        let everything = store.visible(filter, folder: folder ?? folderID.map { _ in Folder() }, sort: preferences.sort, search: search, settings: preferences.values, installed: store.installed(engine))
+        let everything = store.visible(filter, folder: folder ?? folderID.map { _ in Folder() }, sort: preferences.sort, settings: preferences.values, installed: filter == .downloaded ? store.ready(engine) : store.installed(engine))
+        let loading = filter == .downloaded ? loads : []
         let macCount = everything.count { PlatformFilter.mac.includes($0) }, isMixed = macCount > 0 && macCount < everything.count
         // Остался один вид игр: кнопок нет, и отбирать нечего.
         let games = isMixed ? everything.filter(platform.includes) : everything
@@ -153,10 +154,10 @@ struct LibraryView: View {
             if let folder { FolderBanner(folder: folder, games: everything) }
             HStack(spacing: 14) {
                 if folder == nil {
-                Text(filter.title).font(.system(size: 28, weight: .bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Text(filter.title).font(.system(size: 28, weight: .bold)).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader)
                 if filter == .downloaded, !games.isEmpty {
                     let total = games.compactMap { store.copy(of: $0, engine)?.size }.reduce(0, +)
-                    Text(total > 0 ? tr("Занимают \(total.shortSizeText)") : "").font(.system(size: 14)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text(total > 0 ? tr("Занимают \(total.shortSizeText)") : "").font(.system(size: 14)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).fixedSize()
                 }
                 } else if isMixed { platforms(everything.count, macCount) }
                 Spacer()
@@ -185,6 +186,16 @@ struct LibraryView: View {
                                 .padding(.top, 8).accessibilityAddTraits(.isHeader)
                             cards(day.games)
                         }
+                    } else if !loading.isEmpty {
+                        section(tr("Скачивается"), loading.count)
+                        VStack(spacing: 10) {
+                            ForEach(Array(loading.enumerated()), id: \.element.item.id) { index, load in LoadRow(item: load.item, game: load.game, isMain: index == 0) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if !games.isEmpty {
+                            section(tr("Уже скачаны"), games.count).padding(.top, 10)
+                            cards(games)
+                        }
                     } else { cards(games) }
                 }
                 .padding(.horizontal, 32)
@@ -192,7 +203,23 @@ struct LibraryView: View {
                 // Без игр прокрутка сжалась бы до пустого содержимого, а вместе с ней и надпись поверх неё.
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .overlay { if games.isEmpty { emptyState } }
+            .animation(.smooth(duration: 0.35), value: loading.map(\.item.id))
+            .overlay { if games.isEmpty, loading.isEmpty { emptyState } }
+        }
+    }
+
+    private var loads: [(item: Loads.Item, game: Game)] {
+        Loads.shared.items.compactMap { item in
+            // Докачанная через миг появится ниже: двух одинаковых рядом не показываем.
+            if item.stage == .done, store.ready(engine).contains(item.id) { return nil }
+            return store.games.first { $0.id == item.id && !preferences.hiddenGames.contains($0.id) }.map { (item, $0) }
+        }
+    }
+
+    private func section(_ title: String, _ count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.9)).accessibilityAddTraits(.isHeader)
+            Text("\(count)").font(.system(size: 14)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
         }
     }
 
@@ -212,30 +239,24 @@ struct LibraryView: View {
         }
     }
 
+    /// Поиск один на весь Basalt: поле только открывает его.
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.6))
-            TextField(tr("Найти игру"), text: $search)
-                .textFieldStyle(.plain).focused($isSearching)
-                .onExitCommand { search = ""; isSearching = false }
-            if !search.isEmpty {
-                Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.white.opacity(0.6)).accessibilityLabel(tr("Очистить поиск"))
-            } else {
-                // Поле ищет на этой странице, а ⌘K по всей библиотеке и сразу запускает игру.
-                Button { navigator.isSearching = true } label: {
-                    Text(verbatim: "⌘K").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
-                        .padding(.horizontal, 7).frame(height: 22)
-                        .background(.white.opacity(0.12), in: .rect(cornerRadius: 6, style: .continuous)).contentShape(.rect)
-                }
-                .buttonStyle(.plain).help(tr("Быстрый поиск по всем играм: ⌘K")).accessibilityLabel(tr("Быстрый поиск"))
+        Button { navigator.isSearching = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                Text(tr("Найти игру")).font(.system(size: 13)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(verbatim: "⌘K").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
+                    .padding(.horizontal, 7).frame(height: 22).background(.white.opacity(0.12), in: .rect(cornerRadius: 6, style: .continuous))
             }
+            .foregroundStyle(.white.opacity(0.65))
+            .padding(.leading, 14).padding(.trailing, 8)
+            .frame(minWidth: 150, idealWidth: 230, maxWidth: 230).frame(height: 36)
+            .background(.white.opacity(0.10), in: .capsule)
+            .contentShape(.capsule)
         }
-        .padding(.leading, 14).padding(.trailing, search.isEmpty ? 8 : 14)
-        .frame(width: 250, height: 36)
-        .background(.white.opacity(0.10), in: .capsule)
-        .overlay { Capsule().strokeBorder(isSearching ? preferences.accentColor : .white.opacity(0.08), lineWidth: isSearching ? 2 : 1).allowsHitTesting(false) }
-        .background { Button("") { isSearching = true }.keyboardShortcut("f").disabled(!isPageShown).opacity(0).accessibilityHidden(true) }
+        .buttonStyle(.plain)
+        .help(tr("Поиск по всем играм: ⌘K")).accessibilityLabel(tr("Найти игру"))
     }
 
     private var sortMenu: some View {
@@ -256,7 +277,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if let folderID, let folder = preferences.folder(folderID), search.isEmpty {
+        if let folderID, let folder = preferences.folder(folderID) {
             VStack(spacing: 14) {
                 Image(systemName: folder.symbol).font(.system(size: 40)).foregroundStyle(.white.opacity(0.5))
                 Text(tr("В папке пока пусто")).font(.system(size: 18, weight: .semibold))
@@ -274,8 +295,6 @@ struct LibraryView: View {
             .frame(maxWidth: 380)
         } else if store.isLoading {
             ProgressView(tr("Читаю библиотеку"))
-        } else if !search.isEmpty {
-            ContentUnavailableView(tr("Ничего не нашлось"), systemImage: "magnifyingglass", description: Text(tr("Проверь, как написано «\(search)».")))
         } else if store.problem == nil, !store.isCollecting {
             ContentUnavailableView(tr("Здесь пока пусто"), systemImage: filter.symbol,
                                    description: Text(emptyHint))

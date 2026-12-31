@@ -158,7 +158,8 @@ public final class Journal: @unchecked Sendable {
     public var location: URL { queue.sync { FileManager.default.fileExists(atPath: file.path) ? file : folder } }
 
     /// Собирает архив для разработчика: журнал, сообщения Steam, сведения о Mac и отчёт macOS о сбое, если он был.
-    public func makeReport(system: String, crash: URL?) throws -> URL {
+    /// `problem`: рассказ об одной игре. Тогда берём и свежие сообщения графики.
+    public func makeReport(system: String, crash: URL?, problem: String? = nil) throws -> URL {
         let files = FileManager.default, day = Date().formatted(.iso8601.year().month().day())
         let base = files.temporaryDirectory.appending(path: "basalt-report-\(UUID().uuidString)"), inside = base.appending(path: "Basalt-report-\(day)")
         try files.createDirectory(at: inside, withIntermediateDirectories: true)
@@ -166,6 +167,15 @@ public final class Journal: @unchecked Sendable {
         try queue.sync {
             func text(_ file: URL) -> String { (try? Data(contentsOf: file)).map { String(decoding: $0.suffix(400_000), as: UTF8.self) } ?? "" }
             var parts = ["journal.txt": text(older) + text(file), "steam.txt": text(folder.appending(path: "steam.log")), "system.txt": system]
+            if let problem {
+                parts["problem.txt"] = problem
+                let logs = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+                parts["graphics.txt"] = logs.filter { file in
+                    let name = file.lastPathComponent, changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    // Свои сообщения графики есть и у окон Steam, но к игре они не относятся.
+                    return ["_dxgi.log", "_d3d11.log", "_d3d10core.log", "_d3d12.log"].contains { name.hasSuffix($0) } && !name.hasPrefix("steam") && changed.timeIntervalSinceNow > -86_400
+                }.sorted { $0.lastPathComponent < $1.lastPathComponent }.map { (name: $0.lastPathComponent, text: String(text($0).suffix(40_000))) }.filter { !$0.text.isEmpty }.map { "== \($0.name)\n\($0.text)\n" }.joined()
+            }
             if let crash { parts["crash.txt"] = Self.withoutDeviceMarks(text(crash)) }
             for (name, content) in parts where !content.isEmpty {
                 try redact(content).write(to: inside.appending(path: name), atomically: true, encoding: .utf8)

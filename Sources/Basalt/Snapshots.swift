@@ -44,7 +44,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
 
     private static func signedIn(playing folder: String? = nil) -> WindowsSteam.Status {
         var status = WindowsSteam.Status()
-        (status.isRunning, status.isSignedIn, status.runningFolder) = (true, true, folder)
+        (status.isRunning, status.isSignedIn, status.runningFolder, status.window) = (true, true, folder, .shown)
         return status
     }
 
@@ -101,6 +101,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("и включается вручную", engine.usesDirectX12(game, fast) && (try? JSONEncoder().encode(fast)).flatMap(Settings.decode) == fast)
         engine.preview(EngineStore.DirectX12State.missing)
         checkLaunch(store, game, check)
+        checkEnding(store, game, check)
+        checkWindow(store, game, check)
+        checkQueue(store, game, check)
         if let online = store.games.first(where: { $0.id == 550 }) {
             engine.update(status: signedIn(), installs: [550: .installed], folders: [550: "Left 4 Dead 2"], now: now)
             check("сетевая игра с VAC не ускоряется", online.antiCheat == .vac && engine.options(store.games, Settings()) == ["Left 4 Dead 2": ""])
@@ -278,6 +281,84 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("в сведениях о Mac нет имени", system.contains("macOS") && !system.contains(NSUserName()))
     }
 
+    /// Проценты загрузки игры: везде одни, назад не идут и не пропадают.
+    private static func checkLoads(_ check: (String, Bool) -> Void) {
+        let loads = Loads(), start = Date(), gigabyte: Int64 = 1_000_000_000
+        func see(_ second: Double, _ windows: [Int: SteamDownload], mac: [Int: SteamDownload] = [:], installed: Set<Int> = []) -> Set<Int> { loads.update(mac: mac, windows: windows, macReady: [77], windowsReady: installed, now: start + second) }
+        func going(_ part: Double) -> SteamDownload { SteamDownload(stage: .downloading, received: Int64(part * 4_000_000_000), total: 4 * gigabyte) }
+        let stopped = SteamDownload(stage: .stopped, received: gigabyte, total: 4 * gigabyte), waiting = SteamDownload(stage: .preparing, received: 0, total: 0)
+        _ = see(0, [1: waiting])
+        check("пока размера нет, процентов тоже", loads.item(1)?.stage == .preparing && loads.item(1)?.part == nil && loads.item(1)?.shortText(others: 0) == "Готовится")
+        for second in 0..<30 { _ = see(Double(second), [1: going(0.25 + Double(second) * 0.002)]) }
+        let item = loads.item(1)
+        check("скорость и время: \(item?.shortText(others: 0) ?? "")", item.map { abs(($0.speed ?? 0) - 8_000_000) < 300_000 && $0.shortText(others: 0) == "30% · около 6 мин" } == true)
+        check("подробная строка: \(item?.longText ?? "")", item?.longText.contains("из 4 ГБ") == true && item?.longText.contains("МБ/с") == true)
+        _ = see(30, [1: going(0.1)])
+        check("назад проценты не идут", loads.item(1)?.percentText == "30%")
+        _ = see(31, [:]); _ = see(36, [:])
+        check("запись на миг не прочиталась: загрузка на месте", loads.item(1)?.percentText == "30%" && loads.items.count == 1)
+        _ = see(38, [1: going(0.32), 2: SteamDownload(stage: .stopped, received: 0, total: 0)])
+        check("вторая игра ждёт в очереди", loads.items.map(\.id) == [1, 2] && loads.item(2)?.stage == .queued && loads.item(1)?.shortText(others: 1) == "32% · ещё 1")
+        _ = see(40, [1: stopped])
+        check("остановилась: пауза, проценты остались", loads.item(1)?.stage == .paused && loads.item(1)?.shortText(others: 0) == "32% · на паузе" && !loads.items.filter { $0.id == 1 }.contains(where: \.isMoving))
+        _ = see(60, [1: SteamDownload(stage: .preparing, received: 0, total: 0)])
+        check("после паузы Steam готовится, доля не сбрасывается", loads.item(1)?.percentText == "32%" && loads.item(2) == nil)
+        _ = see(61, [1: SteamDownload(stage: .installing, received: 4 * gigabyte, total: 4 * gigabyte)])
+        check("после ста процентов пишем словами", loads.item(1)?.shortText(others: 0) == "Устанавливается")
+        let finished = see(62, [:], installed: [1]), again = see(63, [:], installed: [1])
+        check("докачалась: сообщаем один раз", finished == [1] && again.isEmpty && loads.item(1)?.stage == .done && loads.isMoving == false)
+        _ = see(69, [:], installed: [1])
+        check("«Готово» уходит само", loads.items.isEmpty)
+        for second in stride(from: 100.0, through: 160, by: 1) { _ = see(second, [3: going(0.5 + floor((second - 100) / 10) * 0.02)]) }
+        check("Steam сообщает раз в 10 секунд, а скорость ровная: \(loads.item(3)?.longText ?? "")", loads.item(3)?.speed.map { $0 > 6_000_000 && $0 < 10_000_000 } == true)
+        // Запись Steam стоит на месте, а файлы растут: 5 ГБ распакованной игры, 4 ГБ загрузки.
+        func disk(_ received: Double, _ staged: Double, _ written: Double) -> SteamDownload { SteamDownload(stage: .downloading, received: Int64(received * 1e9), total: 4 * gigabyte, staged: Int64(staged * 1e9), stageTotal: 5 * gigabyte, written: Int64(written * 1e9)) }
+        for second in 200...230 { _ = see(Double(second), [4: disk(0, 0, Double(second - 200) * 0.05)]) }
+        check("Steam молчит, а проценты идут по диску: \(loads.item(4)?.longText ?? "")", loads.item(4)?.percentText == "30%" && loads.item(4)?.speed.map { abs($0 - 40_000_000) < 4_000_000 } == true)
+        // Steam назвал число: на 1,55 ГБ файлов пришлось 1,4 ГБ загрузки. Дальше считаем с этой плотностью.
+        _ = see(231, [4: disk(1.4, 1.6, 1.55)]); let jumped = loads.item(4)?.percentText
+        _ = see(232, [4: disk(1.4, 1.6, 2.4)])
+        check("Steam назвал число: идём от него и учитываем сжатие", jumped == "35%" && loads.item(4)?.percentText == "54%")
+        _ = see(233, [4: disk(1.4, 1.6, 5.2)])
+        check("по диску ста процентов не обещаем", loads.item(4)?.percentText == "99%")
+        // Пауза и продолжение: дальше считаем от точного числа Steam.
+        let halted = SteamDownload(stage: .stopped, received: 1_400_000_000, total: 4 * gigabyte)
+        _ = see(300, [5: halted])
+        loads.ask(true, now: start + 301)
+        _ = see(302, [5: halted]); let isAsking = loads.asked
+        _ = see(304, [5: disk(1.4, 1.6, 1.7)])
+        check("«Продолжить» ждёт ответа Steam", isAsking == true && loads.asked == nil && loads.item(5)?.stage == .downloading)
+        _ = see(306, [5: disk(1.4, 1.6, 2.55)])
+        check("после паузы лишнее на диске за загрузку не считаем", loads.item(5)?.percentText == "52%")
+        _ = see(312, [5: disk(1.4, 1.6, 2.55)]); let calm = loads.item(5)?.isStarving
+        _ = see(320, [5: disk(1.4, 1.6, 2.55)])
+        check("тишина: Steam ждёт сервер, время не выдумываем", calm == false && loads.item(5)?.shortText(others: 0) == "52% · ждёт сервер" && loads.item(5)?.longText.contains("Steam ждёт ответа сервера") == true)
+        _ = see(322, [5: disk(1.4, 1.6, 2.6)])
+        check("пошло дальше: пометка ушла", loads.item(5)?.isStarving == false)
+        loads.ask(false, now: start + 323)
+        _ = see(364, [5: disk(1.4, 1.6, 2.8)])
+        check("Steam не ответил: кнопка снова обычная", loads.asked == nil)
+        _ = see(366, [5: SteamDownload(stage: .downloading, received: 2_100_000_000, total: 4_100_000_000)])
+        check("прибавились общие библиотеки: проценты не падают", (loads.item(5)?.part ?? 0) >= 0.565 && loads.item(5)?.total == 4_100_000_000)
+        // Скорость известна: плотно сжатые файлы не уносят проценты вперёд.
+        func fast(_ written: Double) -> SteamDownload { var load = disk(1.0, 1.1, written); (load.rate, load.heard) = (6_500_000, start + 400); return load }
+        _ = see(399, [6: SteamDownload(stage: .stopped, received: gigabyte, total: 4 * gigabyte)])
+        _ = see(400, [6: fast(1.1)])
+        for second in 1...60 { _ = see(400 + Double(second), [6: fast(1.1 + Double(second) * 0.03)]) }
+        check("файлы растут быстрее загрузки: проценты держатся скорости и не врут о тишине", loads.item(6).map { $0.received < 1_500_000_000 && !$0.isStarving } == true)
+        // Диск ничего не показывает: ведём по одной скорости.
+        var blind = fast(0); blind.written = nil
+        _ = see(500, [8: SteamDownload(stage: .stopped, received: gigabyte, total: 4 * gigabyte)])
+        for second in 1...60 { _ = see(500 + Double(second), [8: blind]) }
+        check("диск молчит: считаем по скорости", loads.item(8).map { $0.received > 1_350_000_000 && $0.received < 1_450_000_000 && !$0.isStarving } == true)
+        _ = see(600, [77: SteamDownload(stage: .stopped, received: 0, total: 0)]); _ = see(601, [:])
+        check("игра стоит в другом Steam: отменённая загрузка не «Готово»", loads.item(77).map { $0.stage != .done } ?? true)
+        check("слова вместо 0% и 100%", Loads.Item(id: 1, place: .windows, stage: .queued, total: 10).badgeText == "В очереди" && Loads.Item(id: 1, place: .windows, stage: .installing, received: 10, total: 10).badgeText == "Устанавливается" && Loads.Item(id: 1, place: .windows, stage: .downloading, total: 10).badgeText == "Скачивается")
+        Loads.shared.preview([.init(id: 7, place: .windows, stage: .downloading, received: 28, total: 100)])
+        check("цифра одна на всех", InstallState.downloading(0.9).counted(7) == .downloading(0.28) && InstallState.installed.counted(7) == .installed && InstallState.downloading(0.9).counted(8) == .downloading(0.9))
+        Loads.shared.preview([])
+    }
+
     private static func checkDownloads(_ check: (String, Bool) -> Void) {
         func text(_ received: Int64, _ total: Int64, _ speed: Double?) -> String { DownloadProgress(received: received, total: total, speed: speed).detailText.replacingOccurrences(of: "\u{A0}", with: " ") }
         check("ход загрузки словами: \(text(112_000_000, 266_000_000, 6_700_000))", text(112_000_000, 266_000_000, 6_700_000) == "112 МБ из 266 МБ · 6,7 МБ/с · осталось 20 с")
@@ -320,6 +401,8 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         engine.showSteam(Settings())
         check("после «Войти» ждём Steam", asked.last == .showSteam && engine.connection == .connecting)
         steam.isRunning = true
+        check("Steam открывается, окна входа ещё нет: жёлтый", see(405) == .connecting)
+        steam.window = .shown
         check("Steam просит пароль: красный", see(410) == .signedOut)
         steam = WindowsSteam.Status()
         _ = see(900)
@@ -362,6 +445,183 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("рывки заметны и при хорошем среднем", history.latest?.record.mood == .hitches)
         check("папка игры для Mac", MacGames.folder(of: "/Users/a/Steam/steamapps/common/LIMBO/LIMBO.app") == "LIMBO" && MacGames.folder(of: "/Applications/Steam.app") == nil)
         history.latest = nil
+    }
+
+    /// Steam открылся, а войти негде: Basalt открывает его заново сам, но не бесконечно.
+    private static func checkWindow(_ store: LibraryStore, _ game: Game, _ check: (String, Bool) -> Void) {
+        let own = EngineStore(home: EngineHome(root: .temporaryDirectory.appending(path: "basalt-window-\(ProcessInfo.processInfo.processIdentifier)"))), now = Date()
+        var asked: [EngineStore.Action] = [], steam = WindowsSteam.Status()
+        own.perform = { asked.append($0) }
+        own.preview(EngineStore.Phase.ready)
+        func see(_ seconds: TimeInterval) { own.update(status: steam, installs: [game.id: .installed], folders: [game.id: "INSIDE"], now: now + seconds) }
+        see(0)
+        own.play(game, games: store.games, settings: Settings())
+        steam.isRunning = true
+        see(2)
+        check("Steam обновляется: ждём, а не просим войти", own.state(of: game) == .opening && own.connection == .connecting && asked == [.play(game.id)])
+        steam.window = .loading(since: now + 5)
+        see(64)
+        check("минуту даём ему самому", asked == [.play(game.id)] && own.connection == .connecting)
+        see(65)
+        see(67)
+        check("окна нет: открываем заново один раз", asked == [.play(game.id), .restartSteam] && own.reopened == 1 && own.connection == .connecting)
+        steam.window = .loading(since: now + 80)
+        see(165)
+        check("во второй раз ждём дольше", asked.count == 2 && own.connection == .connecting)
+        see(170)
+        steam.window = .loading(since: now + 180)
+        see(600)
+        check("после двух попыток решает человек", asked.filter { $0 == .restartSteam }.count == 2 && own.connection == .signedOut)
+        steam.window = .shown
+        see(601)
+        check("окно появилось: пора войти", own.state(of: game) == .signIn && own.connection == .signedOut)
+        (steam.isSignedIn, steam.hasSavedLogin) = (true, true)
+        see(630)
+        check("после входа запускается то, ради чего открывали", asked.last == .play(game.id) && asked.filter { $0 == .play(game.id) }.count == 2 && own.reopened == 0)
+        see(632)
+        check("и только один раз", asked.filter { $0 == .play(game.id) }.count == 2)
+        // Пока Steam открывался ради установки, нажали ещё и «Войти».
+        steam = WindowsSteam.Status()
+        steam.hasSavedLogin = true
+        own.update(status: steam, installs: [:], folders: [:], now: now + 700)
+        asked = []
+        own.install(game)
+        own.signIn(for: game, Settings())
+        (steam.isRunning, steam.isSignedIn) = (true, true)
+        for second in [720.0, 727, 735] { own.update(status: steam, installs: [:], folders: [:], now: now + second) }
+        check("установку просим один раз, даже если нажать «Войти»", asked == [.showSteam, .install(game.id)] && own.wanted == nil)
+    }
+
+    /// Очередь установки не мешает запуску другой игры, а старые отметки не возвращаются.
+    private static func checkQueue(_ store: LibraryStore, _ game: Game, _ check: (String, Bool) -> Void) {
+        let own = EngineStore(home: EngineHome(root: .temporaryDirectory.appending(path: "basalt-queue-\(ProcessInfo.processInfo.processIdentifier)"))), now = Date()
+        guard let other = store.games.first(where: { $0.id == 48000 }) else { return }
+        var asked: [EngineStore.Action] = []
+        own.perform = { asked.append($0) }
+        own.preview(EngineStore.Phase.ready)
+        let installs: [Int: InstallState] = [other.id: .installed], folders = [other.id: "Limbo"]
+        func see(_ second: TimeInterval, playing: String? = nil) { own.update(status: signedIn(playing: playing), installs: installs, folders: folders, now: now + second) }
+        see(0)
+        own.preview(wanted: game.id)
+        own.play(other, games: store.games, settings: Settings())
+        see(10)
+        see(12, playing: "limbo")
+        see(40, playing: "limbo")
+        check("установка ждёт, пока идёт другая игра", !asked.contains(.install(game.id)) && own.launch?.stage != .timedOut && own.wanted == game.id)
+        see(100)
+        check("а потом продолжается", asked.last == .install(game.id))
+        // Игра сразу закрылась, потом её открыли из окна Steam и играли час.
+        see(200, playing: "limbo"); see(205)
+        let early = own.state(of: other) == .closedEarly
+        own.hideLaunch()
+        see(300, playing: "limbo"); see(3900)
+        check("прошлый быстрый конец не вспоминаем после часа игры", early && own.state(of: other) != .closedEarly && own.launch == nil)
+        Notices.shared.follow([:], [:], now: .distantFuture)
+        Notices.shared.expect(game.id, now: now)
+        for minute in stride(from: 0.0, through: 3600, by: 60) { Notices.shared.follow([game.id: .downloading(0.1)], [game.id: .downloading(0.2)], now: now + minute); Notices.shared.follow([:], [:], now: now + minute + 1) }
+        check("большая игра качается час: уведомление не забыто", Notices.shared.isWaiting)
+        Notices.shared.follow([:], [:], now: .distantFuture)
+    }
+
+    /// Зависание, сбой и отчёт о них.
+    private static func checkEnding(_ store: LibraryStore, _ game: Game, _ check: (String, Bool) -> Void) {
+        let now = Date(), folders = [game.id: "INSIDE"], installed: [Int: InstallState] = [game.id: .installed]
+        engine.perform = { _ in }
+        engine.update(status: signedIn(playing: "inside"), installs: installed, folders: folders, now: now)
+        for second in stride(from: 0.0, through: 20, by: 5) { engine.watch(frames: 900, isInFront: true, now: now + second) }
+        check("картинка стоит: игра не отвечает", engine.isHung && GameStatus.of(game, store, engine, Settings()).title == tr("Игра не отвечает"))
+        engine.keepWaiting()
+        check("«Подождать» убирает вопрос", !engine.isHung)
+        engine.update(status: signedIn(), installs: installed, folders: folders, now: now + 600)
+        engine.gameEnded(game.id, codes: [0, 1], seconds: 600)
+        check("обычный выход отчёта не просит", engine.trouble == nil)
+        engine.gameEnded(game.id, codes: [0, -1_073_741_819], seconds: 600)
+        check("после падения предлагаем отчёт", engine.trouble == EngineStore.Trouble(game: game.id, kind: .crashed, codes: [0, -1_073_741_819], seconds: 600))
+        let text = ReportDialog.text(ReportDraft(game: game, kind: .crashed, codes: [-1_073_741_819], seconds: 600), "на заставке", engine, store, Settings())
+        check("в отчёте есть игра, слова игрока и код ошибки", text.contains(game.name) && text.contains("на заставке") && text.contains("0xc0000005") && text.contains("crashed"))
+        engine.play(game, games: store.games, settings: Settings())
+        check("новый запуск убирает старый сбой", engine.trouble == nil)
+        engine.hideLaunch()
+        engine.update(status: signedIn(playing: "inside"), installs: installed, folders: folders, now: now + 610)
+        engine.update(status: signedIn(), installs: installed, folders: folders, now: now + 900)
+    }
+
+    /// Путь до первой игры, оставленные игры, уведомления и большая картинка.
+    private static func checkPath(_ store: LibraryStore, _ game: Game, _ check: (String, Bool) -> Void) {
+        let now = Date()
+        var asked: [EngineStore.Action] = [], told: [Int] = []
+        engine.perform = { asked.append($0) }
+        defer { engine.perform = { _ in }; Notices.shared.send = nil }
+        Notices.shared.send = { told.append($0) }
+        // Прошлые проверки уже просили ставить другие игры.
+        Notices.shared.follow([:], [:], now: .distantFuture)
+        Notices.shared.expect(game.id)
+        check("очередь помнится после перезапуска", EngineStore(home: EngineHome(root: .temporaryDirectory.appending(path: "basalt-no-engine-\(ProcessInfo.processInfo.processIdentifier)"))).wanted == game.id)
+        engine.preview(EngineStore.Phase.ready)
+        var steam = WindowsSteam.Status()
+        (steam.isRunning, steam.window) = (true, .shown)
+        engine.update(status: steam, installs: [:], folders: [:], now: now)
+        check("пока не вошёл, ждём и ничего не ставим", asked.isEmpty && engine.isExpecting && engine.state(of: game) == .signIn)
+        engine.update(status: signedIn(), installs: [:], folders: [:], now: now + 10)
+        check("сразу после входа даём Steam открыться", asked.isEmpty && engine.state(of: game) == .starting)
+        engine.update(status: signedIn(), installs: [:], folders: [:], now: now + 16)
+        engine.update(status: signedIn(), installs: [:], folders: [:], now: now + 18)
+        check("потом установка начинается сама и один раз", asked == [.install(game.id)] && engine.wanted == nil && Notices.shared.isWaiting)
+        engine.update(status: signedIn(), installs: [game.id: .downloading(0.5)], folders: [game.id: "INSIDE"], now: now + 30)
+        check("пока качается, молчим", told.isEmpty)
+        for _ in 0..<2 { engine.update(status: signedIn(), installs: [game.id: .installed], folders: [game.id: "INSIDE"], now: now + 60) }
+        check("скачалась: одно уведомление", told == [game.id] && !Notices.shared.isWaiting)
+        engine.update(status: signedIn(), installs: [game.id: .downloading(0.5)], folders: [game.id: "INSIDE"], now: now + 70)
+        engine.update(status: signedIn(), installs: [game.id: .installed], folders: [game.id: "INSIDE"], now: now + 80)
+        check("об обновлении не сообщаем", told == [game.id])
+        Notices.shared.expect(1, now: now)
+        Notices.shared.follow([:], [:], now: now + 700)
+        check("передумал ставить: ждать перестаём", !Notices.shared.isWaiting)
+        // Steam закрыт и сам не войдёт: сначала вход, потом установка.
+        engine.update(status: signedIn(), installs: [:], folders: [:], now: now + 90)
+        engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:], now: now + 400)
+        asked = []
+        engine.install(game)
+        check("без входа сначала открываем Steam", asked == [.showSteam] && engine.wanted == game.id)
+        engine.update(status: signedIn(), installs: [:], folders: [:], now: now + 500)
+        engine.update(status: signedIn(), installs: [:], folders: [:], now: now + 506)
+        check("а игру просим после входа", asked == [.showSteam, .install(game.id)])
+        engine.installWithSteam(game)
+        engine.cancelInstallation()
+        check("отменил загрузку Steam: игра больше не на очереди", engine.wanted == nil)
+        Notices.shared.follow([:], [:], now: .distantFuture)
+        // Steam удалён, игра осталась.
+        engine.update(status: signedIn(), installs: [:], folders: [:], now: now + 900)
+        engine.preview(EngineStore.Phase.missing)
+        engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:], now: now + 1500)
+        engine.preview(kept: [game.id: .installed], sizes: [game.id: 4_700_000_000])
+        check("оставленная игра видна в «Скачанных» и ждёт Steam", store.installed(engine).contains(game.id) && store.needsSteam(game, engine) && !store.canRemove(game, engine) && !Play.isReady(game, store, engine)
+            && GameStatus.of(game, store, engine, Settings()).title == tr("Нужен Steam"))
+        asked = []
+        engine.installWithSteam(game)
+        check("«Вернуть Steam» не ставит игру заново", asked == [.installEngine] && engine.wanted == nil)
+        // Большая картинка.
+        let all = Settings(), before = store.installs
+        store.preview(installs: [:])
+        check("из скачанного только оставленная: она и на главной", store.banner(all, engine) == game)
+        engine.preview(kept: [:])
+        let random = store.banner(all, engine)
+        check("ничего не скачано: случайная, но на месте не меняется", random != nil && store.banner(all, engine) == random && random.map { store.runsNatively($0, engine) || $0.antiCheat != .blocking } == true)
+        let played = store.visible(.played, sort: .recent, settings: all).filter { $0.platform == .mac }
+        if played.count > 2 {
+            store.preview(installs: [played[1].id: .installed, played[2].id: .installed])
+            check("скачанное есть: последняя, в которую играл", store.banner(all, engine) == played[1])
+            var chance = all
+            chance.banner = .random
+            check("«Случайная» выбирает из скачанных", [played[1], played[2]].contains(store.banner(chance, engine)))
+            check("рядом с большой картинкой игра не повторяется", !store.games(for: .recent, settings: all, banner: played[1]).contains(played[1]))
+        }
+        if let fresh = store.games.first(where: { !$0.wasPlayed && $0.platform == .mac }) {
+            store.preview(installs: [fresh.id: .installed])
+            check("скачанную, но не начатую игру тоже предлагаем", store.banner(all, engine) == fresh)
+        }
+        store.preview(installs: before)
+        engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:], now: now + 1600)
     }
 
     /// Папки, кнопки Mac и Windows, история по дням, быстрый поиск.
@@ -413,6 +673,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             check("поиск понимает забытую раскладку", QuickMatch.find("вщеф", in: all, installed: []).first?.id == sample.id)
         }
         check("поиск понимает первые буквы слов", QuickMatch.score("Resident Evil Village", QuickMatch.variants("rev")) == 2 && QuickMatch.score("Resident Evil Village", QuickMatch.variants("zzz")) == nil)
+        check("поиск не обрывается на семи играх", QuickMatch.find("a", in: all, installed: []).count > 7)
         check("пустой поиск показывает недавние", QuickMatch.find("", in: all, installed: []).map(\.id) == Array(store.visible(.played, sort: .recent, settings: preferences.values).prefix(7)).map(\.id))
         navigator.hide(game, preferences)
         await pause()
@@ -435,7 +696,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         await pause()
         await click(window, x: 1090, y: 52)
         await pause()
-        check("подсказка ⌘K в поле поиска открывает быстрый поиск", navigator.isSearching)
+        check("поле поиска открывает поиск по всем играм", navigator.isSearching)
         navigator.isSearching = true
         await pause()
         store.openURL = { _ in true }
@@ -490,7 +751,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 await shot("paused" + tail, nobody, .paused(DownloadProgress(received: 93_000_000, total: 265_819_790)), out)
                 await shot("signin" + tail, nobody, .ready, out)
                 var waiting = WindowsSteam.Status()
-                waiting.isRunning = true
+                (waiting.isRunning, waiting.window) = (true, .shown)
                 await shot("reopen" + tail, nobody, .ready, waiting)
                 await shot("done" + tail, ready, .ready, signedIn())
                 engine.preview(load: 1_130_000_000)
@@ -528,13 +789,261 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             engine.preview(EngineStore.Phase.missing)
             let page = Navigator()
             page.show(.settings)
-            page.settingsTab = .account
+            page.settingsTab = .general
             await shoot("settings-language", folder, ready, preferences, page)
             page.settingsTab = .games
             await shoot("settings-games", folder, ready, preferences, page)
             exit(0)
         }
         app.run()
+    }
+
+    static var signInFolder: [String]? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: "--signin"), index + 2 < arguments.count else { return nil }
+        return Array(arguments[(index + 1)...])
+    }
+
+    /// Настоящий Steam в отдельной папке, от установки до окна входа: `--signin <папка> <библиотеки> [сколько секунд ждать окна]`.
+    /// Проходит три раза: с нуля, снова с тем же Steam, а потом после удаления и возврата, как это делает человек.
+    static func runSignIn(_ list: [String]) {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        Task {
+            let home = EngineHome(root: URL(filePath: list[0])), started = Date()
+            let store = EngineStore(home: home, support: URL(filePath: list[1]))
+            if list.count > 2, let seconds = Double(list[2]) { store.windowPatience[0] = seconds }
+            func time() -> Int { Int(-started.timeIntervalSinceNow) }
+            func say(_ text: String) { print("\(time()) с:", text); fflush(stdout) }
+            @MainActor func install() async -> Bool {
+                store.installEngine()
+                while true {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if store.phase == .ready { return true }
+                    if case .failed(let text) = store.phase { say("ОШИБКА \(text)"); return false }
+                }
+            }
+            @MainActor func signIn(_ name: String) async -> Bool {
+                let from = Date()
+                store.showSteam(Settings())
+                var last = "", most = 0
+                while -from.timeIntervalSinceNow < 420 {
+                    try? await Task.sleep(for: .seconds(2))
+                    await store.refresh()
+                    most = max(most, store.reopened)
+                    let now = "\(store.connection), Steam \(store.steam.isRunning ? "открыт" : "закрыт"), окно \(store.steam.window), открыт заново \(store.reopened)"
+                    if now != last { say("  " + now); last = now }
+                    guard store.steam.isRunning, store.steam.window == .shown else { continue }
+                    // Окно могло пропасть вместе с перезапуском браузера: смотрим, держится ли оно.
+                    try? await Task.sleep(for: .seconds(12))
+                    await store.refresh()
+                    if store.steam.window == .shown, store.connection == .signedOut {
+                        say("OK     \(name): окно входа через \(Int(-from.timeIntervalSinceNow) - 12) с, открывали заново: \(most)")
+                        return true
+                    }
+                }
+                say("ОШИБКА \(name): окна входа нет")
+                return false
+            }
+            @MainActor func quit() async {
+                store.quitSteam()
+                while store.isClosingSteam || store.steam.isRunning { try? await Task.sleep(for: .seconds(1)); await store.refresh() }
+            }
+            let isShort = store.phase == .ready
+            var isFine = isShort ? true : await install()
+            say(isShort ? "уже стоит, проверяю только повторное открытие" : "поставлен с нуля")
+            isFine = await signIn("первый запуск") && isFine
+            let isSeen = WindowsSteam(home: home).hasWindowOnScreen()
+            say("\(isSeen ? "OK    " : "ОШИБКА") окно видно и на самом экране")
+            isFine = isFine && isSeen
+            await quit()
+            if isShort { say(isFine ? "OK     всё прошло" : "ОШИБКА не всё прошло"); exit(isFine ? 0 : 1) }
+            isFine = await signIn("второй запуск") && isFine
+            await quit()
+            // Файлы загрузки уходят вместе со Steam. Держим копию, чтобы не качать их ещё раз.
+            let downloads = home.root.appending(path: "Downloads"), copy = URL(filePath: list[0] + "-downloads")
+            try? FileManager.default.copyItem(at: downloads, to: copy)
+            store.removeSteam(withGames: false)
+            while store.isRemovingSteam { try? await Task.sleep(for: .milliseconds(500)) }
+            try? FileManager.default.moveItem(at: copy, to: downloads)
+            isFine = await install() && isFine
+            say("удалён и поставлен снова")
+            isFine = await signIn("после возврата") && isFine
+            await quit()
+            say(isFine ? "OK     всё прошло" : "ОШИБКА не всё прошло")
+            exit(isFine ? 0 : 1)
+        }
+        NSApplication.shared.run()
+    }
+
+    static var checksPath: URL? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: "--path"), index + 1 < arguments.count else { return nil }
+        return URL(filePath: arguments[index + 1])
+    }
+
+    /// Путь до первой игры и всё, что может с ней случиться.
+    static func runPath(into folder: URL) {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let store = LibraryStore(), preferences = freshPreferences()
+            store.findAccounts()
+            guard let account = store.candidates.first else { exit(1) }
+            await store.connect(account)
+            guard let game = store.games.first(where: { $0.id == 304430 }), let twelve = store.games.first(where: { $0.id == 1196590 }) else { exit(1) }
+            engine.perform = { _ in }
+            preferences.tilt = 0
+            let size = NSSize(width: 1100, height: 760), folders = [game.id: "INSIDE"]
+            @MainActor func page(_ game: Game) -> Navigator { let n = Navigator(); n.open(game); return n }
+            @MainActor func list(_ screen: Screen) -> Navigator { let n = Navigator(); n.show(screen); return n }
+            store.preview(installs: [:])
+            for language in [AppLanguage.russian, .english, .german] {
+                preferences.language = language
+                let tail = "-" + language.rawValue
+                @MainActor func shot(_ name: String, _ navigator: Navigator) async { await shoot(name + tail, folder, store, preferences, navigator, size: size) }
+                engine.update(status: signedIn(), installs: [:], folders: [:])
+                engine.preview(EngineStore.Phase.missing)
+                engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
+                await shot("1-missing", page(game))
+                await shot("1-twelve", page(twelve))
+                await shot("1-home", Navigator())
+                engine.preview(wanted: game.id)
+                engine.preview(EngineStore.Phase.installing(.download, DownloadProgress(received: 112_000_000, total: 265_819_790, speed: 6_700_000)))
+                await shot("2-installing", page(game))
+                let stores = list(.stores)
+                stores.isSettingUp = true
+                await shot("2-stores", stores)
+                engine.preview(EngineStore.Phase.ready)
+                var steam = WindowsSteam.Status()
+                steam.isRunning = true
+                engine.update(status: steam, installs: [:], folders: [:])
+                await shot("3-opening", page(game))
+                await shot("3-stores", stores)
+                steam.window = .shown
+                engine.update(status: steam, installs: [:], folders: [:])
+                await shot("3-signin", page(game))
+                engine.preview(wanted: nil)
+                engine.preview(EngineStore.Phase.missing)
+                engine.preview(kept: [game.id: .installed], sizes: [game.id: 4_700_000_000])
+                await shot("4-kept", page(game))
+                await shot("4-kept-list", list(.library(.downloaded)))
+                await shot("4-kept-home", Navigator())
+                engine.preview(EngineStore.Phase.ready)
+                engine.update(status: signedIn(playing: "inside"), installs: [game.id: .installed], folders: folders, sizes: [game.id: 4_700_000_000])
+                await shot("5-running", page(game))
+                let ending = page(game)
+                ending.ending = game
+                await shot("5-ending", ending)
+                engine.preview(trouble: nil, isHung: true)
+                await shot("6-hung", list(.library(.all)))
+                engine.update(status: signedIn(), installs: [game.id: .installed], folders: folders, now: Date() + 600)
+                engine.preview(trouble: .init(game: game.id, kind: .crashed, codes: [-1_073_741_819], seconds: 600))
+                await shot("6-crashed", Navigator())
+                engine.preview(trouble: nil)
+                let report = page(game)
+                report.report = ReportDraft(game: game, kind: .crashed)
+                await shot("7-report", report)
+                engine.preview(EngineStore.Launch(game: game, stage: .closedEarly))
+                await shot("7-closed", Navigator())
+                engine.preview(EngineStore.Launch?.none)
+                let options = page(game)
+                options.options = game
+                await shot("7-options", options)
+                for width in [CardSize.small, .large] {
+                    preferences.cardWidth = width.value
+                    await shot("8-cards-\(width)", list(.library(.all)))
+                }
+                preferences.cardWidth = CardSize.medium.value
+                for tab in [SettingsTab.general, .look, .games] {
+                    let settings = list(.settings)
+                    settings.settingsTab = tab
+                    await shoot("9-\(tab.rawValue)\(tail)", folder, store, preferences, settings, size: NSSize(width: 1100, height: 900))
+                }
+            }
+            exit(0)
+        }
+        app.run()
+    }
+
+    static var checksLiveLoads: Bool { CommandLine.arguments.contains("--live-loads") }
+
+    /// Настоящая загрузка в Steam от Basalt: проценты каждые две секунды, а посередине пауза и продолжение. Только смотрит и просит Steam.
+    static func runLiveLoads() {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        Task {
+            let store = LibraryStore(), engine = EngineStore(), start = Date()
+            await engine.refresh()
+            var last: Loads.Item?, lines: [String] = [], isSteady = true, paused = 0.0, resumed = 0.0
+            for step in 0..<(CommandLine.arguments.contains("--watch") ? 30 : 24) {
+                _ = await store.followLoads(engine)
+                let item = Loads.shared.items.first
+                if let part = item?.part, let old = last?.part, item?.id == last?.id, part < old { isSteady = false }
+                print(String(format: "%3.0f с", -start.timeIntervalSinceNow), item.map { "\($0.id) \($0.shortText(others: 0)) | \($0.longText)" } ?? "нет загрузок", Loads.shared.asked.map { $0 ? "| просим продолжить" : "| просим паузу" } ?? "")
+                fflush(stdout)
+                if step == 7, !CommandLine.arguments.contains("--watch") { engine.enableDownloads(false); paused = -start.timeIntervalSinceNow }
+                if step == 12, !CommandLine.arguments.contains("--watch") { engine.enableDownloads(true); resumed = -start.timeIntervalSinceNow }
+                if step > 7, paused > 0, item?.stage == .paused { lines.append(String(format: "пауза через %.0f с", -start.timeIntervalSinceNow - paused)); paused = 0 }
+                if step > 12, resumed > 0, item?.stage == .downloading { lines.append(String(format: "продолжение через %.0f с", -start.timeIntervalSinceNow - resumed)); resumed = 0 }
+                last = item
+                try? await Task.sleep(for: .seconds(2))
+            }
+            print(lines.joined(separator: ", "), isSteady ? "| назад проценты не шли" : "| ОШИБКА: проценты шли назад")
+            exit(0)
+        }
+        NSApplication.shared.run()
+    }
+
+    static var loadsFolder: URL? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: "--loads"), index + 1 < arguments.count else { return nil }
+        return URL(filePath: arguments[index + 1])
+    }
+
+    /// Загрузки в меню и в «Скачанных» во всех состояниях.
+    static func runLoads(into folder: URL) {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        Task {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let store = LibraryStore(), preferences = freshPreferences(), size = NSSize(width: 1100, height: 760)
+            store.findAccounts()
+            guard let account = store.candidates.first else { exit(1) }
+            await store.connect(account)
+            store.preview(installs: [:])
+            preferences.tilt = 0
+            engine.perform = { _ in }
+            engine.preview(.ready)
+            engine.update(status: signedIn(), installs: [12120: .downloading(0.28), 48000: .downloading(nil), 223710: .installed, 489360: .installed], folders: [223710: "Cry of Fear", 489360: "CASE Animatronics"], sizes: [223710: 4_695_601_334, 489360: 1_403_128_378])
+            let main = Loads.Item(id: 12120, place: .windows, stage: .downloading, received: 1_182_513_888, total: 4_136_302_096, speed: 6_500_000)
+            func with(_ stage: Loads.Stage, _ received: Int64? = nil, total: Int64? = nil) -> Loads.Item { var item = main; (item.stage, item.speed) = (stage, stage == .downloading ? main.speed : nil); if let received { item.received = received }; if let total { item.total = total }; return item }
+            let second = Loads.Item(id: 48000, place: .windows, stage: .queued, received: 0, total: 103_683_209)
+            for language in [AppLanguage.russian, .english, .german] {
+                preferences.language = language
+                for (name, items) in [("going", [main]), ("two", [main, second]), ("paused", [with(.paused)]), ("starving", [{ var item = main; item.isStarving = true; return item }()]), ("preparing", [with(.preparing, 0, total: 0)]), ("installing", [with(.installing, 4_136_302_096)]), ("done", [with(.done, 4_136_302_096)])] where language == .russian || ["two", "paused", "starving"].contains(name) {
+                    Loads.shared.preview(items)
+                    let page = Navigator()
+                    page.show(.library(.downloaded))
+                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, page, size: size)
+                }
+            }
+            preferences.language = .russian
+            Loads.shared.preview([main])
+            await shoot("home", folder, store, preferences, Navigator(), size: size)
+            let page = Navigator()
+            if let game = store.games.first(where: { $0.id == 12120 }) { page.open(game) }
+            await shoot("page", folder, store, preferences, page, size: size)
+            preferences.isSidebarCompact = true
+            await shoot("compact", folder, store, preferences, Navigator(), size: size)
+            preferences.isSidebarCompact = false
+            engine.update(status: WindowsSteam.Status(), installs: engine.installs, folders: [:], sizes: engine.sizes)
+            Loads.shared.preview([with(.paused)])
+            let closed = Navigator()
+            closed.show(.library(.downloaded))
+            await shoot("closed", folder, store, preferences, closed, size: size)
+            await shoot("narrow", folder, store, preferences, closed, size: NSSize(width: 960, height: 620))
+            exit(0)
+        }
+        NSApplication.shared.run()
     }
 
     /// Настройки прошлых проверок: каждая заводит свой файл, и они копились в папке настроек macOS.
@@ -856,6 +1365,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             checkLook(check)
             checkConnection(check)
             checkDownloads(check)
+            checkLoads(check)
             checkHealth(check)
             checkUpdates(check)
             await checkSources(store, check)
@@ -889,7 +1399,8 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 var actions: [EngineStore.Action] = []
                 engine.perform = { actions.append($0) }
                 await click(window, x: 333, y: 462)
-                check("без движка кнопка ставит движок", actions == [.installEngine])
+                check("одна кнопка: сначала ставится Steam, игра на очереди", actions == [.installEngine] && engine.wanted == windowsGame.id)
+                checkPath(store, windowsGame, check)
                 engine.preview(.ready)
                 checkEngine(store, windowsGame, check)
                 engine.perform = { actions.append($0) }
@@ -952,14 +1463,65 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 store.preview(installs: [:])
                 // Steam закрыт: первая кнопка его запускает, следующие ждут, а не открывают ещё одну копию.
                 actions = []
-                engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
+                var saved = WindowsSteam.Status()
+                saved.hasSavedLogin = true
+                engine.update(status: saved, installs: [:], folders: [:])
                 engine.install(windowsGame)
                 engine.showSteam(Settings())
                 engine.install(windowsGame)
-                check("Steam запускается один раз", actions == [.install(304430)])
+                check("Steam запускается один раз", actions == [.showSteam] && engine.state(of: windowsGame) == .opening)
+                for second in [0.0, 6, 8] { engine.update(status: signedIn(), installs: [:], folders: [:], now: Date() + second) }
+                check("отложенная просьба выполняется один раз после входа", actions == [.showSteam, .install(304430)])
+                // Загрузка: карточка в меню ведёт в «Скачанные», а там она отдельно от готовых.
+                navigator.show(.home)
+                engine.update(status: signedIn(), installs: [304430: .downloading(0.28), 48000: .installed], folders: [304430: "INSIDE", 48000: "Limbo"])
+                Loads.shared.preview([.init(id: 304430, place: .windows, stage: .downloading, received: 1_200_000_000, total: 4_100_000_000, speed: 6_500_000)])
+                try? await Task.sleep(for: .milliseconds(700))
+                await click(window, x: 120, y: 635)
+                check("карточка загрузки открывает «Скачанные»", navigator.screen == .library(.downloaded))
+                check("в «Скачанных» готовые и загрузка не смешиваются", store.ready(engine) == [48000] && store.installed(engine).contains(304430) && store.count(.downloaded, settings: preferences.values, installed: store.ready(engine)) == 1)
+                try? await Task.sleep(for: .milliseconds(500))
+                actions = []
+                await click(window, x: 455, y: 256)
+                check("«Пауза» останавливает загрузку, второй раз не нажимается", actions == [.enableDownloads(false)] && Loads.shared.asked == false)
+                await click(window, x: 455, y: 256)
+                check("пока Steam отвечает, кнопка ждёт", actions == [.enableDownloads(false)])
+                Loads.shared.preview([.init(id: 304430, place: .windows, stage: .paused, received: 1_200_000_000, total: 4_100_000_000)])
+                try? await Task.sleep(for: .milliseconds(400))
+                await click(window, x: 455, y: 256)
+                check("«Продолжить» продолжает", actions.last == .enableDownloads(true))
+                Loads.shared.preview([.init(id: 304430, place: .windows, stage: .paused, received: 1_200_000_000, total: 4_100_000_000)])
+                try? await Task.sleep(for: .milliseconds(400))
+                await click(window, x: 600, y: 256)
+                check("«Показать в Steam» открывает его загрузки", actions.last == .showDownloads)
+                // Steam закрыт: пауза ни к чему, а «Продолжить» откроет его.
+                engine.update(status: signedIn(), installs: [304430: .downloading(0.28)], folders: [304430: "INSIDE"])
+                var asleep = WindowsSteam.Status()
+                asleep.hasSavedLogin = true
+                engine.update(status: asleep, installs: [304430: .downloading(0.28)], folders: [304430: "INSIDE"])
+                actions = []
+                engine.enableDownloads(false)
+                engine.enableDownloads(true)
+                check("закрытый Steam: «Продолжить» открывает его один раз", actions == [.enableDownloads(true)] && engine.connection == .connecting)
+                engine.enableDownloads(true)
+                check("и второй раз не открывает", actions.count == 1)
+                engine.update(status: signedIn(), installs: [304430: .downloading(0.28), 48000: .installed], folders: [304430: "INSIDE", 48000: "Limbo"])
+                Loads.shared.preview([])
+                // Идёт игра: на странице кнопка завершает её, но сначала спрашивает.
+                navigator.open(windowsGame)
+                engine.update(status: signedIn(playing: "inside"), installs: [304430: .installed], folders: [304430: "INSIDE"])
+                try? await Task.sleep(for: .milliseconds(700))
+                actions = []
+                await click(window, x: 333, y: 462)
+                check("«Завершить игру» сначала спрашивает", navigator.ending == windowsGame && actions.isEmpty)
+                try? await Task.sleep(for: .milliseconds(400))
+                await click(window, x: 780, y: 466)
+                check("«Завершить» закрывает игру", navigator.ending == nil && actions == [.endGame] && engine.state(of: windowsGame) == .ending)
+                engine.update(status: signedIn(), installs: [304430: .installed], folders: [304430: "INSIDE"])
+                engine.endingDone()
+                check("закрыли сами: на сбой не жалуемся", engine.state(of: windowsGame) == .ready && engine.launch == nil && engine.trouble == nil)
                 engine.update(status: signedIn(), installs: [:], folders: [:])
-                engine.update(status: signedIn(), installs: [:], folders: [:])
-                check("отложенная просьба выполняется один раз после входа", actions == [.install(304430), .install(304430)])
+                navigator.goBack()
                 engine.showSteam(Settings())
                 check("после входа окно Steam открывается", actions.last == .showSteam)
             }
@@ -980,7 +1542,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             navigator.show(.home)
             check("из меню страница просто исчезает", navigator.localOrigin == nil)
             try? await Task.sleep(for: .milliseconds(600))
-            let banner = store.banner(Settings()), count = opened.count
+            let banner = store.banner(Settings(), engine), count = opened.count
             await click(window, x: 501, y: 376)
             check("«Подробнее» на главной", navigator.game == banner)
             navigator.show(.home)
@@ -991,9 +1553,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             }
             navigator.show(.settings)
             try? await Task.sleep(for: .milliseconds(500))
-            await click(window, x: 455, y: 101)
+            await click(window, x: 530, y: 101)
             check("вкладка «Главная и меню» в настройках", navigator.settingsTab == .home)
-            navigator.settingsTab = .account
+            navigator.settingsTab = .general
             try? await Task.sleep(for: .milliseconds(500))
             // «Как в системе», «Русский», English, Deutsch стоят в ряд.
             engine.preview(EngineStore.Phase.ready)
@@ -1206,7 +1768,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             // Первый экран по шагам: у нового человека и там, где уже есть Steam для Mac.
             let nobody = LibraryStore(steam: nothing, engineSteam: nothing, defaults: suite("nobody"), findMacSteam: { false })
             var waiting = WindowsSteam.Status(), opened = waiting
-            (waiting.isRunning, waiting.hasSavedLogin, opened.isRunning) = (true, true, true)
+            (waiting.isRunning, waiting.hasSavedLogin, opened.isRunning, opened.window) = (true, true, true, .shown)
             for (name, phase, status) in [("1-start", EngineStore.Phase.missing, WindowsSteam.Status()),
                                           ("2-loading", .installing(.download, DownloadProgress(received: 112_000_000, total: 265_819_790, speed: 6_700_000)), WindowsSteam.Status()),
                                           ("3-signin", .ready, WindowsSteam.Status()), ("4-waiting", .ready, waiting), ("5-window", .ready, opened), ("6-library", .ready, signedIn())] {
@@ -1301,7 +1863,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 engine.update(status: status, installs: [:], folders: [:])
                 let page = Navigator()
                 page.show(.settings)
-                page.settingsTab = .account
+                page.settingsTab = .general
                 await shoot("steam-\(name)", folder, store, preferences, page)
                 if name == "in" {
                     page.isSigningOut = true
@@ -1515,7 +2077,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
     private static func shoot(_ name: String, _ folder: URL, _ store: LibraryStore,
                               _ preferences: Preferences, _ navigator: Navigator,
                               size: NSSize = NSSize(width: 1280, height: 820)) async {
-        let content = MainView().overlay(alignment: .bottom) { VStack(spacing: 0) { UpdateBanner(); ProblemBanner() } }
+        let content = MainView().overlay(alignment: .bottom) { VStack(spacing: 0) { UpdateBanner(); GameNotice(); ProblemBanner() } }
             .foregroundStyle(.white)
             .environment(store).environment(preferences).environment(navigator).environment(engine).environment(speed)
             .environment(\.colorScheme, .dark)

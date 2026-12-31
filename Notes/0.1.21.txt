@@ -1,0 +1,33 @@
+[en]
+- Downloads: pause and continue Windows games right in Basalt, with progress, speed and time left
+- Click Install on a Windows game: Steam is set up first, the game follows after you sign in
+- Quit a Windows game from its page. Basalt also tells you when it stops responding
+- A game crashed? Basalt says so and helps you save a report
+- A notification when a game you install from Basalt has downloaded
+- Covers show good, fair or low performance instead of a guessed FPS. The real FPS appears after you play
+- One search for the whole library, with more results
+- The big picture on the home screen first offers games you can play right away
+- Fixed: older games that need 800×600 or 1024×768 now start, GTA: San Andreas among them
+- Fixed: if the Steam sign-in window does not appear, Basalt opens Steam again by itself
+[ru]
+- Загрузки: пауза и продолжение игр Windows прямо в Basalt, видны проценты, скорость и оставшееся время
+- Нажми «Установить» у игры для Windows: сначала поставится Steam, а после входа и сама игра
+- Игру для Windows можно завершить с её страницы. Если она зависнет, Basalt об этом скажет
+- Игра закрылась из-за ошибки? Basalt скажет об этом и поможет сохранить отчёт
+- Basalt сообщит, когда скачается игра, которую ты ставишь через него
+- На обложках вместо примерного FPS оценка: хорошая, нормальная или низкая производительность. Настоящий FPS видно после игры
+- Поиск теперь один на всю библиотеку и находит больше
+- Большая картинка на главной сначала предлагает то, во что можно играть сразу
+- Исправлено: старые игры, которым нужно разрешение 800×600 или 1024×768, теперь запускаются, например GTA: San Andreas
+- Исправлено: если окно входа в Steam не появилось, Basalt сам откроет Steam ещё раз
+[de]
+- Downloads: Windows-Spiele direkt in Basalt pausieren und fortsetzen, mit Fortschritt, Tempo und Restzeit
+- Klick bei einem Windows-Spiel auf „Installieren“: Erst kommt Steam, nach der Anmeldung das Spiel
+- Windows-Spiele lassen sich auf ihrer Seite beenden. Reagiert eins nicht mehr, sagt Basalt Bescheid
+- Spiel abgestürzt? Basalt zeigt es an und hilft dir, einen Bericht zu speichern
+- Mitteilung, wenn ein über Basalt installiertes Spiel fertig geladen ist
+- Cover zeigen gute, mittlere oder geringe Leistung statt geschätzter FPS. Die echten FPS siehst du nach dem Spielen
+- Eine Suche für die ganze Bibliothek, mit mehr Treffern
+- Das große Bild auf der Startseite zeigt zuerst Spiele, die du sofort starten kannst
+- Behoben: Ältere Spiele, die 800×600 oder 1024×768 brauchen, starten jetzt, zum Beispiel GTA: San Andreas
+- Behoben: Fehlt das Anmeldefenster von Steam, öffnet Basalt Steam von selbst neu

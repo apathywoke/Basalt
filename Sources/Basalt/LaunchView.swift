@@ -104,7 +104,13 @@ struct LaunchView: View {
                 } else {
                     Button(tr("Показать Steam")) { engine.showSteam(preferences.values) }.buttonStyle(PrimaryButton())
                 }
-                Button(tr("Закрыть")) { engine.hideLaunch() }.buttonStyle(QuietButton(height: 44)).keyboardShortcut(.cancelAction)
+                Button(tr("Сообщить о проблеме")) {
+                    engine.hideLaunch()
+                    navigator.report = ReportDraft(game: game, kind: .noStart, codes: engine.trouble?.game == game.id ? engine.trouble?.codes ?? [] : [])
+                    engine.forgetTrouble()
+                }
+                .buttonStyle(QuietButton(height: 44))
+                Button(tr("Закрыть")) { engine.hideLaunch(); engine.forgetTrouble() }.buttonStyle(QuietButton(height: 44)).keyboardShortcut(.cancelAction)
             } else if launch.stage != .running {
                 if isLong, !launch.isNative { Button(tr("Показать Steam")) { engine.showSteam(preferences.values) }.buttonStyle(QuietButton()) }
                 Button(tr("Скрыть")) { engine.hideLaunch() }.buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)

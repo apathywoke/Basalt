@@ -77,7 +77,8 @@ struct GameView: View {
 
     @ViewBuilder private var buttons: some View {
         PlayButton(game: game).fixedSize()
-        if copy?.place == .windows, game.antiCheat != .blocking {
+        if let item = Loads.shared.item(game.id) { LoadSwitch(item: item, isRound: true, size: 44) }
+        if copy?.place == .windows, engine.phase == .ready, game.antiCheat != .blocking {
             Button { navigator.options = game } label: { Label(tr("Настройки игры"), systemImage: "slider.horizontal.3") }
                 .buttonStyle(QuietButton(height: 44)).fixedSize()
         }
@@ -91,10 +92,10 @@ struct GameView: View {
         Menu { FolderMenu(game: game) } label: { Image(systemName: "folder.badge.plus") }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(RoundButton()).fixedSize()
             .help(tr("В папку")).accessibilityLabel(tr("В папку"))
-        if copy != nil {
+        if store.canRemove(game, engine) {
             Button { navigator.removing = game } label: { Image(systemName: "trash") }
                 .buttonStyle(RoundButton())
-                .disabled(store.removing == game.id || engine.removing == game.id || engine.state(of: game) == .running)
+                .disabled(store.removing == game.id || engine.removing == game.id || engine.isPlaying && [.running, .ending].contains(engine.state(of: game)))
                 .help(tr("Удалить игру"))
                 .accessibilityLabel(tr("Удалить игру"))
         }
@@ -133,7 +134,7 @@ struct GameView: View {
         if preferences.showsSpeed {
             let verdict = speed.verdict(for: game, isNative: usesMac, hasDirectX12: engine.hasDirectX12, measured: engine.history.fps(of: game.id))
             let isKnown = speed.entries[game.id] != nil
-            cells.append(Number(id: tr("Скорость"), value: verdict?.text ?? (isKnown ? tr("Нет данных") : tr("Считаю")), note: verdict?.words, color: verdict?.color))
+            cells.append(Number(id: tr("Производительность"), value: verdict?.shortText ?? (isKnown ? tr("Нет данных") : tr("Считаю")), note: verdict?.words, color: verdict?.color))
         }
         if let size = copy?.size?.shortSizeText { cells.append(Number(id: tr("На диске"), value: size, note: nil)) } else if let size = store.size(of: game, engine) {
             cells.append(Number(id: tr("Размер"), value: "≈ \(size.shortSizeText)", note: nil))
@@ -179,10 +180,10 @@ struct GameView: View {
         switch speed.verdict(for: game, isNative: usesMac, hasDirectX12: engine.hasDirectX12, measured: engine.history.fps(of: game.id)) {
         case .measured: return tr("Столько кадров в секунду игра показала на твоём Mac в прошлый раз.")
         case .fps:
-            return usesMac ? tr("FPS — кадры в секунду. Это примерная оценка для средних настроек, в игре бывает и больше, и меньше.")
-                : tr("FPS — кадры в секунду. Пока это примерная оценка. Поиграй, и Basalt покажет настоящую цифру.")
+            return usesMac ? tr("Это оценка по требованиям игры для средних настроек. На деле бывает и лучше, и хуже.")
+                : tr("Это оценка по требованиям игры, а не замер. Поиграй, и Basalt покажет, сколько кадров в секунду она выдаёт на самом деле.")
         case .blocked: return tr("Античит этой игры не работает на Mac.")
-        case .needsDirectX12: return nil
+        case .needsDirectX12: return engine.phase == .ready ? nil : tr("Это бесплатное дополнение от Apple. Добавить его можно будет, когда появится Steam.")
         case nil: return speed.entries[game.id] == nil ? tr("Смотрю требования игры в магазине Steam.") : tr("Разработчик не указал, какая видеокарта нужна, поэтому оценить нельзя.")
         }
     }

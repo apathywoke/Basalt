@@ -218,13 +218,16 @@ public struct Steam: Sendable {
         return total > 0 ? total : nil
     }
 
-    private func manifests() -> [Int: VDFNode] {
+    /// Папки `steamapps` на всех дисках.
+    func libraries() -> [URL] {
         let index = root.appending(path: "steamapps/libraryfolders.vdf")
         let folders = (try? VDFText.parse(Data(contentsOf: index)))?["libraryfolders"]?.fields ?? [:]
+        return folders.values.compactMap { $0["path"]?.string }.map { localURL($0).appending(path: "steamapps") }
+    }
+
+    func manifests() -> [Int: VDFNode] {
         var result: [Int: VDFNode] = [:]
-        for folder in folders.values {
-            guard let path = folder["path"]?.string else { continue }
-            let steamapps = localURL(path).appending(path: "steamapps")
+        for steamapps in libraries() {
             let files = (try? FileManager.default.contentsOfDirectory(at: steamapps, includingPropertiesForKeys: nil)) ?? []
             for file in files where file.pathExtension == "acf" {
                 guard let state = (try? VDFText.parse(Data(contentsOf: file)))?["AppState"], let id = state["appid"]?.int else { continue }

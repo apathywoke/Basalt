@@ -1,5 +1,5 @@
 import Foundation
-import SteamLibrary
+@testable import SteamLibrary
 @testable import WindowsEngine
 
 // Проверки движка из терминала:
@@ -132,6 +132,102 @@ case "unit":
     check("игры уходят в Корзину, чужое не тронуто", !own.isReady && !own.keepsGames && !exists("Bottles/Steam") && !exists("Engine") && exists("Bottles/Test/b") && exists("played.json")
         && FileManager.default.fileExists(atPath: bin.appending(path: "Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Игра/save.dat").path))
     try? FileManager.default.removeItem(at: shelf)
+    // Чем кончилась игра: коды пишет Steam, а зависание видно по кадрам.
+    let exits = """
+    [2026-12-29 21:44:09] AppID 223710 adding PID 2956 as a tracked process "cof.exe"
+    [2026-12-29 21:45:00] AppID 223710 no longer tracking PID 2956, exit code -1073741819
+    [2026-12-29 21:45:00] AppID 48000 no longer tracking PID 4580, exit code 7
+    [2026-12-29 22:47:16] AppID 223710 no longer tracking PID 1452, exit code 0
+    [2026-12-29 22:47:16] Remove 223710 from running list
+    """
+    let calendar = Calendar.current
+    func moment(_ hour: Int, _ minute: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: hour, minute: minute))! }
+    check("коды выхода своей игры и только с её начала", WindowsSteam.exitCodes(in: exits, id: 223710, since: moment(21, 40)) == [-1_073_741_819, 0] && WindowsSteam.exitCodes(in: exits, id: 223710, since: moment(22, 0)) == [0])
+    check("падение отличается от обычного выхода", [-1_073_741_819, 3_221_225_477, 3, 0xE06D_7363, 0x8000_0003].allSatisfy(WindowsSteam.isCrash) && ![0, 1, -1, 7, 255, 0xC000_013A].contains(where: WindowsSteam.isCrash))
+    // Загрузки: что значат записи Steam и сколько файлов уже на диске.
+    let depot = URL.temporaryDirectory.appending(path: "basalt-depot-\(UUID().uuidString)"), apps = depot.appending(path: "steamapps")
+    try FileManager.default.createDirectory(at: apps.appending(path: "downloading/10/data"), withIntermediateDirectories: true)
+    try "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"\(depot.path)\"\n\t}\n}\n".write(to: apps.appending(path: "libraryfolders.vdf"), atomically: true, encoding: .utf8)
+    for (id, flags, received, total) in [(10, 1282, 300, 1000), (20, 1026, 300, 1000), (30, 1282, 1000, 1000), (40, 258, 0, 0), (50, 1286, 5, 1000), (60, 4, 1000, 1000)] {
+        try "\"AppState\"\n{\n\t\"appid\"\t\t\"\(id)\"\n\t\"StateFlags\"\t\t\"\(flags)\"\n\t\"BytesToDownload\"\t\t\"\(total)\"\n\t\"BytesDownloaded\"\t\t\"\(received)\"\n\t\"BytesToStage\"\t\t\"2000\"\n}\n".write(to: apps.appending(path: "appmanifest_\(id).acf"), atomically: true, encoding: .utf8)
+    }
+    // Как у Steam: файл сразу в полный размер, а записано в него немного.
+    func stampDay(_ hour: Int, _ minute: Int) -> Date { moment(hour, minute) }
+    let hollow = apps.appending(path: "downloading/10/data/big.pak")
+    FileManager.default.createFile(atPath: hollow.path, contents: Data(count: 100_000))
+    let hole = try FileHandle(forWritingTo: hollow)
+    try hole.truncate(atOffset: 500_000_000)
+    try hole.close()
+    // Пока игра качается, запись Steam стоит на месте. Живое состояние только в журнале, строки настоящие.
+    let events = apps.deletingLastPathComponent().appending(path: "logs/content_log.txt"), diaryLog = DownloadLog(steam: depot)
+    try FileManager.default.createDirectory(at: events.deletingLastPathComponent(), withIntermediateDirectories: true)
+    func tell(_ lines: [String]) throws {
+        let old = (try? String(contentsOf: events, encoding: .utf8)) ?? ""
+        try (old + lines.map { "[2026-12-31 16:22:07] \($0)\n" }.joined()).write(to: events, atomically: false, encoding: .utf8)
+    }
+    let earlier = Date(timeIntervalSince1970: 0)
+    func look(_ opened: Date?) -> [Int: SteamDownload] { Steam(root: depot).downloads(diaryLog, opened: opened) }
+    try tell(["Loaded 6 apps from install folder \"C:\\a\".", "AppID 10 state changed : Update Required,Update Queued,Update Running,", "AppID 10 App update changed : Running Update,"])
+    check("загрузка: Steam готовится", look(earlier)[10]?.stage == .preparing)
+    try tell(["AppID 10 update started : download 200/900, store 0/0, reuse 0/0, delta 0/0, stage 400/1900 ", "AppID 10 App update changed : Running Update,Downloading,Staging,", "AppID 10 App update changed : Running Update,",
+              "AppID 40 App update changed : Running Update,Reconfiguring,", "AppID 30 App update changed : Running Update,Committing,"])
+    let found = look(earlier)
+    check("загрузка идёт, готовится, раскладывает, стоит", found[10]?.stage == .downloading && found[40]?.stage == .preparing && found[30]?.stage == .installing && found[20]?.stage == .stopped)
+    check("точное число Steam складывается с общими библиотеками", found[10]?.received == 300 && found[10]?.total == 1000 && found[10]?.staged == 500 && found[10]?.stageTotal == 2000)
+    // Настоящие строки загрузки GTA: точное число на паузе было 1265 МБ, а последняя строка скорости пришла за 47 секунд до неё.
+    var replay: [Int: DownloadLog.State] = [:]
+    DownloadLog.apply("""
+    [2026-12-31 16:25:27] AppID 12120 update started : download 1981429760/4035644016, store 0/0, reuse 0/0, delta 0/0, stage 2170989321/4923455331 
+    [2026-12-31 16:25:27] AppID 12120 App update changed : Running Update,Downloading,Staging,
+    [2026-12-31 16:26:00] Current download rate: 48.198 Mbps
+    [2026-12-31 16:27:01] Current download rate: 53.778 Mbps
+    [2026-12-31 16:28:02] Current download rate: 49.800 Mbps
+
+    """[...], to: &replay)
+    let meteredLoad = replay[12120].map { Double($0.extra) + $0.rate * 47 } ?? 0
+    check(String(format: "скорость из журнала сходится с точным числом: %.0f из 1265 МБ", meteredLoad / 1e6), abs(meteredLoad / 1_265_305_184 - 1) < 0.02)
+    try tell(["AppID 10 App update changed : Running Update,Downloading,Staging,Stopping,", "AppID 10 App update changed : None", "AppID 10 state changed : Update Required,Update Queued,Update Started, (Suspended)"])
+    check("пауза видна сразу, а пока Steam занят другой игрой, это очередь", look(earlier)[10]?.stage == .stopped && look(earlier)[10]?.isQueued == true)
+    try tell(["AppID 10 App update changed : Running Update,Downloading,Staging,"])
+    check("Steam закрыт: ничего не качается, что бы ни было в журнале", look(earlier)[10]?.stage == .downloading && look(nil)[10]?.stage == .stopped)
+    check("Steam убили и открыли заново: старая загрузка не оживает", look(Date(timeIntervalSinceNow: 86_400 * 3650))[10]?.stage == .stopped)
+    try tell(["Loaded 7 apps from install folder \"D:\\b\"."])
+    check("добавили папку с играми: загрузка идёт дальше", look(earlier)[10]?.stage == .downloading)
+    try tell(["Client version: 1797911173"])
+    check("новый запуск Steam начинает с чистого листа", look(earlier)[10]?.stage == .stopped)
+    check("вход прошлого запуска не считается", WindowsSteam.connectionState(in: "[2026-12-29 21:00:00] [Logged On, 4, 7] a\n", since: stampDay(21, 5)) == nil && WindowsSteam.connectionState(in: "[2026-12-29 21:06:00] [Logged On, 4, 7] a\n", since: stampDay(21, 5)) == "Logged On")
+    check("обновления готовых игр загрузкой не считаются", found[50] == nil && found[60] == nil)
+    check("на диске считаем только записанное: \(found[10]?.written ?? -1)", found[10]?.written.map { $0 >= 100_000 && $0 < 1_000_000 } == true && found[20]?.written == nil)
+    try? FileManager.default.removeItem(at: depot)
+    // Окно входа: обычный запуск, запуск после установки 31 декабря (окна не было) и 30 декабря (окно пропало после перезапуска браузера).
+    func stamp(_ hour: Int, _ minute: Int, _ second: Int) -> Date { moment(hour, minute) + Double(second) }
+    let browser = """
+    [2026-12-29 15:21:19] Started webhelper process 520
+    [2026-12-29 15:21:40] Restart webhelper process, counter 2
+    [2026-12-29 15:21:40] Started webhelper process 1148
+    [2026-12-29 15:22:26] Started webhelper process 384
+    [2026-12-29 15:22:40] PopupHTMLWindow: idx:131073 handle:65536
+    """
+    let lost = """
+    [2026-12-29 21:20:43] Started webhelper process 520
+    [2026-12-29 21:21:02] PopupHTMLWindow: idx:131073 handle:65536
+    [2026-12-29 21:21:08] Started webhelper process 1360
+    [2026-12-29 21:21:14] PopupHTMLWindow: idx:131073 handle:65536
+    [2026-12-29 21:21:19] Started webhelper process 1872
+    """
+    let stuck = browser.split(separator: "\n").prefix(3).joined(separator: "\n")
+    check("окно входа видно", WindowsSteam.window(pages: browser, login: "", since: stamp(15, 22, 26)) == .shown
+        && WindowsSteam.window(pages: "[2026-12-29 15:22:26] Started webhelper process 384", login: "[2026-12-29 15:22:40] [ None ] SetLoginState: WaitingForCredentials - OK", since: stamp(15, 22, 26)) == .shown)
+    check("окно не появилось: ждём с первого браузера", WindowsSteam.window(pages: stuck, login: "", since: stamp(15, 21, 17)) == .loading(since: stamp(15, 21, 19), restarted: stamp(15, 21, 40)))
+    check("окно пропало вместе с браузером: ждём с перезапуска", WindowsSteam.window(pages: lost, login: "", since: stamp(21, 20, 41)) == .loading(since: stamp(21, 21, 19), restarted: stamp(21, 21, 19)))
+    let slow = SteamWindow.loading(since: stamp(15, 0, 0)), broken = SteamWindow.loading(since: stamp(15, 0, 0), restarted: stamp(15, 0, 20))
+    check("медленному окну даём минуту, а после перезапуска браузера полминуты", !slow.isStuck(at: stamp(15, 0, 59), patience: 60) && slow.isStuck(at: stamp(15, 1, 0), patience: 60)
+        && !broken.isStuck(at: stamp(15, 0, 49), patience: 60) && broken.isStuck(at: stamp(15, 0, 50), patience: 60) && !SteamWindow.preparing.isStuck(at: .distantFuture, patience: 60) && !SteamWindow.shown.isStuck(at: .distantFuture, patience: 60))
+    check("Steam обновляется, браузера ещё нет, прошлый запуск не считается", WindowsSteam.window(pages: browser, login: "", since: stamp(16, 0, 0)) == .preparing && WindowsSteam.window(pages: "", login: "", since: stamp(16, 0, 0)) == .preparing)
+    func watch(_ steps: [(Int?, Bool, Double)]) -> [Bool] { var hang = HangWatch(); return steps.map { hang.add(frames: $0.0, isInFront: $0.1, at: .init(timeIntervalSince1970: $0.2)); return hang.isHung } }
+    check("игра без новых кадров 15 секунд зависла, а потом отвисла", watch([(100, true, 0), (400, true, 5), (400, true, 10), (400, true, 15), (400, true, 20), (400, false, 25), (700, true, 30)]) == [false, false, false, false, true, true, false])
+    check("свёрнутая, ещё не открывшаяся и проспавшая сон Mac не зависли", !watch([(9, true, 0), (9, false, 5), (9, false, 10), (9, false, 15), (9, false, 20), (9, true, 25)]).contains(true)
+        && !watch([(nil, true, 0), (nil, true, 10), (nil, true, 20), (nil, true, 30)]).contains(true) && !watch([(9, true, 0), (9, true, 5), (9, true, 3600), (9, true, 3605)]).contains(true))
     var meter = SpeedMeter()
     check("скорость сразу не показываем", meter.add(0, at: 0) == nil && meter.add(500_000, at: 0.5) == nil)
     check("скорость считается", meter.add(2_000_000, at: 2) == 1_000_000)
@@ -160,10 +256,13 @@ case "unit":
     check("журнал не растёт бесконечно", big.contains("строка 8999") && !old.isEmpty && old.utf8.count + big.utf8.count < 2_100_000)
     let crash = diary.appending(path: "Basalt-1.ips")
     try "{\"crashReporterKey\" : \"AAAA-1\", \"path\":\"/Users/ivan/x\", \"reason\":\"SIGTRAP\"}".write(to: crash, atomically: true, encoding: .utf8)
-    let archive = try journal.makeReport(system: "Mac /Users/ivan/y", crash: crash), list = Process(), pipe = Pipe()
+    try "ошибка графики в /Users/ivan/game".write(to: pages.appending(path: "game_d3d11.log"), atomically: true, encoding: .utf8)
+    try "окно Steam".write(to: pages.appending(path: "steam_dxgi.log"), atomically: true, encoding: .utf8)
+    let archive = try journal.makeReport(system: "Mac /Users/ivan/y", crash: crash, problem: "игра: Проба, пишите me@mail.com"), list = Process(), pipe = Pipe()
     (list.executableURL, list.arguments, list.standardOutput) = (URL(filePath: "/usr/bin/unzip"), ["-p", archive.path], pipe)
     try list.run()
     let packed = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    check("в отчёте об игре есть рассказ и сообщения графики, но не окон Steam", packed.contains("игра: Проба") && packed.contains("ошибка графики") && !packed.contains("окно Steam") && !packed.contains("me@mail"))
     check("отчёт собран и тоже без личного", packed.contains("строка 8999") && packed.contains("SIGTRAP") && !packed.contains("ivan") && !packed.contains("AAAA-1"))
     try? FileManager.default.removeItem(at: archive.deletingLastPathComponent())
     journal.isOn = false
@@ -190,6 +289,19 @@ case "status":
     print(String(format: "опрос занял %.1f мс", Date().timeIntervalSince(start) * 1000))
     let library = Steam(root: home.steam, drive: home.drive)
     print("игр в движке:", library.installs(), library.installFolders())
+    let log = DownloadLog(steam: home.steam), reading = Date(), loads = library.downloads(log, opened: steam.status().opened)
+    print(String(format: "загрузки, прочитаны за %.0f мс:", Date().timeIntervalSince(reading) * 1000), loads)
+case "downloads":
+    // enginecheck downloads open|pause|resume: загрузки настоящего Steam от Basalt
+    let steam = WindowsSteam(home: EngineHome()), status = steam.status()
+    print("Steam открыт: \(status.isRunning), вход: \(status.isSignedIn)")
+    switch arguments.last {
+    case "open": steam.showDownloads(isRunning: status.isRunning)
+    case "pause": steam.enableDownloads(false, isRunning: status.isRunning)
+    case "resume": steam.enableDownloads(true, isRunning: status.isRunning)
+    default: exit(2)
+    }
+    try await Task.sleep(for: .seconds(8))
 case "scale":
     // enginecheck scale <папка игры> <доля>: размер картинки Unity-игры, как это делает приложение
     let list = Array(arguments), steam = WindowsSteam(home: EngineHome())
@@ -339,6 +451,39 @@ case "leftovers":
     await home.stop()
     try await Task.sleep(for: .seconds(1))
     check("после закрытия Steam процессов Windows нет: \(steam.load().count), всего \(Int(-start.timeIntervalSinceNow)) с", steam.load().count == 0)
+case "ending":
+    // enginecheck ending <папка> <библиотеки> <зависшая.exe> <падающая.exe>: как «Завершить игру» закрывает настоящие программы Windows
+    let list = Array(arguments)
+    guard list.count == 5 else { exit(2) }
+    let home = EngineHome(root: URL(filePath: list[1])), steam = WindowsSteam(home: home), games = home.gameFolder("Проба")
+    try await EngineInstaller(home: home, support: URL(filePath: list[2])).install { _, _ in }
+    try FileManager.default.createDirectory(at: games, withIntermediateDirectories: true)
+    for (name, source) in [("game.exe", home.drive.appending(path: "windows/system32/notepad.exe")), ("UnityCrashHandler64.exe", home.drive.appending(path: "windows/system32/notepad.exe")), ("hung.exe", URL(filePath: list[3])), ("crash.exe", URL(filePath: list[4]))] {
+        try? FileManager.default.removeItem(at: games.appending(path: name))
+        try FileManager.default.copyItem(at: source, to: games.appending(path: name))
+    }
+    @MainActor func open(_ name: String) async throws -> Process {
+        let process = home.makeProcess(["C:\\Program Files (x86)\\Steam\\steamapps\\common\\Проба\\\(name)"])
+        try process.run()
+        for _ in 0..<40 where !steam.commands().contains(where: { $0.1.lowercased().contains(name.lowercased()) }) && process.isRunning { try await Task.sleep(for: .milliseconds(250)) }
+        try await Task.sleep(for: .seconds(2))
+        return process
+    }
+    for (name, expected, limit) in [("game.exe", WindowsSteam.Ending.closed, 8.0), ("hung.exe", .forced, 20)] {
+        _ = try await open("UnityCrashHandler64.exe")
+        _ = try await open(name)
+        let isSeen = steam.status().runningFolder == "проба", start = Date()
+        let result = await steam.endGame("проба", since: Date() - 60)
+        let seconds = Date().timeIntervalSince(start)
+        check(String(format: "\(name): \(result) за %.1f с", seconds), isSeen && result == expected && seconds < limit && steam.status().runningFolder == nil)
+        for (pid, command) in steam.commands() where WindowsSteam.isHelper(command) { kill(pid, SIGKILL) }
+        try await Task.sleep(for: .seconds(1))
+    }
+    let crash = try await open("crash.exe")
+    check("упавшая программа не висит, код \(crash.isRunning ? -1 : crash.terminationStatus)", !crash.isRunning && crash.terminationStatus != 0)
+    await home.stop()
+    try await Task.sleep(for: .seconds(1))
+    check("процессов Windows не осталось", steam.load().count == 0)
 case "cycle":
     // Поставить, удалить без игр, поставить снова, удалить всё. Настоящий Wine, но в отдельной папке.
     let list = Array(arguments)

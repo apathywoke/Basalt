@@ -45,14 +45,6 @@ DirectX 12: осталось одно нажатие
 DirectX 12: one click left
 DirectX 12: nur noch ein Klick
 
-FPS — кадры в секунду. Пока это примерная оценка. Поиграй, и Basalt покажет настоящую цифру.
-FPS means frames per second. This is a rough estimate for now. Play, and Basalt will show the real number.
-FPS sind Bilder pro Sekunde. Noch ist das eine grobe Schätzung. Spiel eine Runde, dann zeigt Basalt den echten Wert.
-
-FPS — кадры в секунду. Это примерная оценка для средних настроек, в игре бывает и больше, и меньше.
-FPS means frames per second. This is a rough estimate for medium settings, the game may show more or less.
-FPS sind Bilder pro Sekunde. Das ist eine grobe Schätzung für mittlere Einstellungen, im Spiel kann es mehr oder weniger sein.
-
 Mac и Windows
 Mac and Windows
 Mac und Windows
@@ -88,10 +80,6 @@ Steam verbunden
 Windows и старые Mac
 Windows and older Macs
 Windows und ältere Macs
-
-Windows-версия на движке Basalt.
-Windows version running on the Basalt engine.
-Windows-Version auf der Basalt-Engine.
 
 {1} в папке «Загрузки». Можно просто перетащить его сюда.
 {1} in your Downloads folder. You can also just drag it here.
@@ -369,10 +357,6 @@ Spielbereit
 Preparing
 Vorbereiten
 
-Готовлю Windows
-Preparing Windows
-Windows wird vorbereitet
-
 Готово
 Done
 Fertig
@@ -392,10 +376,6 @@ Graphit
 Дальше откроется Steam и попросит подтвердить удаление. Игра останется в библиотеке, её можно будет скачать снова.
 Steam will open next and ask you to confirm. The game stays in your library, so you can download it again.
 Danach öffnet sich Steam und bittet um Bestätigung. Das Spiel bleibt in deiner Bibliothek und lässt sich erneut herunterladen.
-
-Движок не установился
-The engine wasn’t installed
-Engine-Installation fehlgeschlagen
 
 Для знатоков
 For experts
@@ -504,10 +484,6 @@ Steam wird gestartet
 Запущен, нужно войти
 Running, sign-in needed
 Läuft, Anmeldung nötig
-
-Запущена
-Running
-Läuft
 
 Здесь будут игры, которые ты установишь.
 Games you install will appear here.
@@ -785,10 +761,6 @@ Dieser Schritt ist fehlgeschlagen: {1}.
 Couldn’t use this picture. Choose another one.
 Dieses Bild lässt sich nicht verwenden. Wähle ein anderes.
 
-Не удалось обновить движок
-Could not update the engine
-Engine konnte nicht aktualisiert werden
-
 Не удалось прочитать библиотеку Steam. Открой Steam, дождись загрузки библиотеки и нажми «Обновить».
 Couldn’t read your Steam library. Open Steam, wait for the library to load, then click “Refresh”.
 Deine Steam-Bibliothek konnte nicht gelesen werden. Öffne Steam, warte, bis die Bibliothek geladen ist, und klicke auf „Aktualisieren“.
@@ -844,10 +816,6 @@ Neuere Spiele, die es brauchen, schalten es selbst ein
 Ночь
 Night
 Nacht
-
-Нужен движок для Windows
-Windows engine needed
-Windows-Engine nötig
 
 Нужен многим новым играм. Его делает Apple и раздаёт бесплатно, ставится один раз для всех игр.
 Many newer games need it. Apple makes it and gives it away for free, you install it once for all games.
@@ -920,10 +888,6 @@ Meist alte oder technische Einträge
 Обычный
 Standard
 Standard
-
-Ожидаемый FPS
-Expected FPS
-Erwartete FPS
 
 Океан
 Ocean
@@ -1028,10 +992,6 @@ Der Bericht wurde nicht gespeichert
 Оформление
 Appearance
 Aussehen
-
-Очистить поиск
-Clear search
-Suche löschen
 
 Первый запуск бывает долгим. Если Steam о чём-то спросил, ответь в его окне.
 The first start can take a while. If Steam asked something, answer in its window.
@@ -1197,10 +1157,6 @@ Prüfe dein Internet und versuch es noch mal. Basalt läuft weiter wie bisher.
 Check your internet. If it works, open Steam and see what it says.
 Prüfe dein Internet. Wenn es funktioniert, öffne Steam und schau, was dort steht.
 
-Проверь, как написано «{1}».
-Check the spelling of “{1}”.
-Prüfe die Schreibweise von „{1}“.
-
 Проверь, что приложение Steam установлено на этом Mac.
 Check that the Steam app is installed on this Mac.
 Prüfe, ob die Steam-App auf diesem Mac installiert ist.
@@ -1345,10 +1301,6 @@ Wird geladen
 Downloading, {1}%
 Wird geladen, {1} %
 
-Скачиваю движок и Steam
-Downloading the engine and Steam
-Engine und Steam werden geladen
-
 Скачиваю обновление
 Downloading the update
 Update wird geladen
@@ -1356,10 +1308,6 @@ Update wird geladen
 Скорее не потянет
 Probably too heavy
 Wohl zu schwer
-
-Скорость
-Performance
-Leistung
 
 Скрытые игры
 Hidden games
@@ -1420,10 +1368,6 @@ Startart
 Средние
 Medium
 Mittel
-
-Ставится один раз: загрузка {1}, на диске около 2 ГБ.
-Installed once: {1} download, about 2 GB on disk.
-Einmalige Installation: Download {1}, etwa 2 GB auf der Festplatte.
 
 Ставлю Rosetta
 Installing Rosetta
@@ -1557,10 +1501,6 @@ DirectX 12 wird installiert
 Install
 Installieren
 
-Установить движок
-Install engine
-Engine installieren
-
 установка Steam
 installing Steam
 Steam installieren
@@ -1580,10 +1520,6 @@ Die Datei lässt sich nicht öffnen. Vielleicht wurde sie nicht ganz geladen. La
 Файл обновления не прошёл проверку подписи, поэтому Basalt его не поставил. Попробуй позже.
 The update failed the signature check, so Basalt did not install it. Try again later.
 Das Update hat die Signaturprüfung nicht bestanden, deshalb hat Basalt es nicht installiert. Versuch es später noch mal.
-
-Файлы движка изменены. Удали движок и установи его ещё раз.
-The engine files were changed. Remove the engine and install it again.
-Die Engine-Dateien wurden geändert. Entferne die Engine und installiere sie neu.
 
 Фон
 Background
@@ -1665,10 +1601,6 @@ Das ist Version {1}, Basalt arbeitet aber mit {2}. Lade sie mit dem Knopf unten.
 This is not the right file. You need {1} from Apple's website.
 Das ist die falsche Datei. Du brauchst {1} von der Apple-Website.
 
-Этой игре нужен DirectX 12
-This game needs DirectX 12
-Dieses Spiel braucht DirectX 12
-
 Этот Mac
 This Mac
 Dieser Mac
@@ -1696,10 +1628,6 @@ Helligkeit
 В папке пока пусто
 This folder is empty
 Dieser Ordner ist noch leer
-
-Быстрый поиск
-Quick Search
-Schnellsuche
 
 В папку
 Add to Folder
@@ -1836,10 +1764,6 @@ Belegt {1}
 Установлена
 Installed
 Installiert
-
-Быстрый поиск по всем играм: ⌘K
-Quick search across all games: ⌘K
-Schnellsuche in allen Spielen: ⌘K
 
 Steam закрыт и откроется сам вместе с игрой
 Steam is closed and will open by itself with a game
@@ -1981,10 +1905,6 @@ Installation nicht abgeschlossen
 To run them, install Steam through Basalt.
 Um sie zu starten, installiere Steam über Basalt.
 
-Язык и журнал
-Language and log
-Sprache und Protokoll
-
 DirectX 12 после этого нужно будет добавить заново.
 You will need to add DirectX 12 again afterwards.
 DirectX 12 musst du danach neu hinzufügen.
@@ -2112,5 +2032,353 @@ Fertig gespielt? Schließ es, um den Mac zu entlasten
 Сейчас идёт игра. Закрыть его можно после неё.
 A game is running. You can close Steam after it.
 Gerade läuft ein Spiel. Danach kannst du Steam schließen.
+
+Basalt добавит название игры, код ошибки, свой журнал, сообщения Steam и графики и сведения о Mac. Твоего имени, почты и паролей там нет. Отчёт сохранится файлом и сам никуда не отправится.
+Basalt adds the game's title, the error code, its own log, messages from Steam and the graphics, and details about your Mac. Your name, email and passwords are not in it. The report is saved as a file and is not sent anywhere by itself.
+Basalt fügt den Titel des Spiels, den Fehlercode, sein eigenes Protokoll, Meldungen von Steam und der Grafik und Angaben zum Mac hinzu. Dein Name, deine E-Mail und Passwörter sind nicht dabei. Der Bericht wird als Datei gespeichert und nicht von selbst verschickt.
+
+Steam не установился
+Steam was not installed
+Steam wurde nicht installiert
+
+Steam спросит, куда её поставить
+Steam will ask where to put it
+Steam fragt dann nach dem Speicherort
+
+«{1}» закрылась из-за ошибки
+“{1}” closed because of an error
+„{1}“ wurde wegen eines Fehlers beendet
+
+«{1}» не запустилась из-за ошибки
+“{1}” did not start because of an error
+„{1}“ ist wegen eines Fehlers nicht gestartet
+
+«{1}» не отвечает
+“{1}” is not responding
+„{1}“ reagiert nicht
+
+«{1}» не отвечала, и Basalt её закрыл
+“{1}” was not responding, so Basalt closed it
+„{1}“ hat nicht reagiert und wurde von Basalt beendet
+
+Вернуть Steam
+Bring Steam back
+Steam zurückholen
+
+Версия для Windows, Basalt запустит её сам.
+The Windows version. Basalt takes care of running it.
+Die Windows-Version. Basalt kümmert sich um den Start.
+
+Включи их там для Basalt
+Turn them on there for Basalt
+Schalte sie dort für Basalt ein
+
+Вместе с ней один раз поставится Steam для игр Windows: загрузка {1}, на диске около 2 ГБ.
+Steam for Windows games is installed along with it, just once: {1} to download, about 2 GB on disk.
+Dazu wird einmalig Steam für Windows-Spiele installiert: Download {1}, etwa 2 GB auf der Festplatte.
+
+Всё, что игра не сохранила, пропадёт. Если она не ответит за 15 секунд, Basalt закроет её сам.
+Anything the game has not saved will be lost. If it does not respond within 15 seconds, Basalt will close it.
+Alles, was das Spiel nicht gespeichert hat, geht verloren. Reagiert es 15 Sekunden lang nicht, beendet Basalt es selbst.
+
+Вылетает
+Crashes
+Stürzt ab
+
+Другое
+Something else
+Etwas anderes
+
+Если она не ответит за 15 секунд, Basalt закроет её сам.
+If it does not respond within 15 seconds, Basalt will close it.
+Reagiert es 15 Sekunden lang nicht, beendet Basalt es selbst.
+
+Журнал выключен, поэтому подробностей будет меньше.
+The log is turned off, so there will be fewer details.
+Das Protokoll ist ausgeschaltet, daher gibt es weniger Details.
+
+Завершить
+Quit
+Beenden
+
+Завершить «{1}»?
+Quit “{1}”?
+„{1}“ beenden?
+
+Завершить игру
+Quit game
+Spiel beenden
+
+Зависает
+Freezes
+Friert ein
+
+Закрываю
+Closing
+Wird beendet
+
+Закрываю игру
+Closing the game
+Das Spiel wird beendet
+
+Игра на месте. Верни Steam и войди, тогда она снова запустится. Загрузка {1}.
+The game is still here. Bring Steam back and sign in, and it will run again. {1} to download.
+Das Spiel ist noch da. Hol Steam zurück und melde dich an, dann läuft es wieder. Download {1}.
+
+Игра не закрылась
+The game did not close
+Das Spiel wurde nicht beendet
+
+Игра не отвечает
+The game is not responding
+Das Spiel reagiert nicht
+
+Игра скачалась, можно играть
+Downloaded and ready to play
+Geladen und spielbereit
+
+Картинка или звук
+Picture or sound
+Bild oder Ton
+
+Картинка не меняется уже 15 секунд. Если игра загружается, подожди ещё.
+The picture has not changed for 15 seconds. If the game is loading, wait a little longer.
+Das Bild steht seit 15 Sekunden still. Falls das Spiel gerade lädt, warte noch etwas.
+
+Когда это случилось? Можно не заполнять
+When did it happen? You can leave this empty
+Wann ist es passiert? Du kannst das Feld leer lassen
+
+Можно собрать отчёт, он поможет разобраться, что пошло не так.
+You can create a report that helps find out what went wrong.
+Du kannst einen Bericht erstellen. Er hilft herauszufinden, was schiefging.
+
+Не запускается
+Does not start
+Startet nicht
+
+Не помогло?
+Still not working?
+Hat nicht geholfen?
+
+Не удалось обновить файлы для игр Windows
+Could not update the files for Windows games
+Die Dateien für Windows-Spiele konnten nicht aktualisiert werden
+
+Не устанавливать игру
+Do not install the game
+Spiel nicht installieren
+
+Низкая
+Low
+Gering
+
+Низкая производительность
+Low performance
+Geringe Leistung
+
+Нормальная
+Fair
+Mittel
+
+Нормальная производительность
+Fair performance
+Mittlere Leistung
+
+Нужен DirectX 12
+Needs DirectX 12
+Braucht DirectX 12
+
+Нужен Steam
+Needs Steam
+Braucht Steam
+
+Нужно дополнение
+Needs an add-on
+Erweiterung nötig
+
+Нужно дополнение (DirectX 12)
+Needs an add-on (DirectX 12)
+Erweiterung nötig (DirectX 12)
+
+Общие
+General
+Allgemein
+
+Открыть настройки Mac
+Open Mac settings
+Mac-Einstellungen öffnen
+
+Перезапусти Mac: так она закроется точно. Сохранения останутся.
+Restart your Mac: that will close it for sure. Your saves will stay.
+Starte den Mac neu, dann ist es sicher beendet. Deine Spielstände bleiben.
+
+Подождать
+Wait
+Warten
+
+Поиск по всем играм: ⌘K
+Search all games: ⌘K
+Alle Spiele durchsuchen: ⌘K
+
+После него Steam сразу предложит установить игру. Пароль вводишь в его окне, Basalt его не видит.
+Steam offers to install the game right after that. You type your password in the Steam window, Basalt never sees it.
+Danach bietet Steam gleich an, das Spiel zu installieren. Das Passwort gibst du im Steam-Fenster ein, Basalt sieht es nicht.
+
+Потом установим «{1}»
+Next up: “{1}”
+Danach kommt „{1}“
+
+Производительность
+Performance
+Leistung
+
+Для игр, которые ставишь из Basalt, пока он открыт
+For games you install from Basalt, while it is open
+Für Spiele, die du über Basalt installierst, solange es geöffnet ist
+
+Сначала Steam, потом игра
+Steam first, then the game
+Erst Steam, dann das Spiel
+
+Собери отчёт об этой игре
+Create a report about this game
+Erstelle einen Bericht zu diesem Spiel
+
+Сообщать, когда игра скачалась
+Tell me when a game has downloaded
+Melden, wenn ein Spiel geladen ist
+
+Сообщить о проблеме
+Report a problem
+Problem melden
+
+Сохранить отчёт
+Save report
+Bericht speichern
+
+Тормозит
+Runs slowly
+Ruckelt
+
+Уведомления
+Notifications
+Mitteilungen
+
+Уведомления выключены в настройках Mac
+Notifications are turned off in Mac settings
+Mitteilungen sind in den Mac-Einstellungen aus
+
+Файлы Steam от Basalt изменены. Удали его в «Магазинах» и установи ещё раз.
+Steam's files inside Basalt have been changed. Remove Steam in Stores and install it again.
+Die Steam-Dateien in Basalt wurden verändert. Entferne Steam unter „Stores“ und installiere es neu.
+
+Хорошая
+Good
+Gut
+
+Хорошая производительность
+Good performance
+Gute Leistung
+
+Что пошло не так?
+What went wrong?
+Was ist schiefgelaufen?
+
+Это бесплатное дополнение от Apple. Добавить его можно будет, когда появится Steam.
+It is a free add-on from Apple. You can add it once Steam is installed.
+Das ist eine kostenlose Erweiterung von Apple. Du kannst sie hinzufügen, sobald Steam installiert ist.
+
+Это оценка по требованиям игры для средних настроек. На деле бывает и лучше, и хуже.
+This is an estimate from the game's requirements at medium settings. It can turn out better or worse.
+Das ist eine Schätzung nach den Anforderungen des Spiels bei mittleren Einstellungen. Es kann besser oder schlechter laufen.
+
+Это оценка по требованиям игры, а не замер. Поиграй, и Basalt покажет, сколько кадров в секунду она выдаёт на самом деле.
+This is an estimate from the game's requirements, not a measurement. Play it, and Basalt will show how many frames per second it really gets.
+Das ist eine Schätzung nach den Anforderungen, keine Messung. Spiel eine Runde, dann zeigt Basalt, wie viele Bilder pro Sekunde es wirklich schafft.
+
+Окно входа не появилось, поэтому открываю Steam ещё раз.
+The sign-in window did not appear, so Steam is being opened again.
+Das Anmeldefenster ist nicht erschienen, daher wird Steam noch einmal geöffnet.
+
+В первый раз это может занять пару минут.
+The first time can take a couple of minutes.
+Beim ersten Mal kann das ein paar Minuten dauern.
+
+Steam готовит место и считает размер
+Steam is setting aside space and working out the size
+Steam reserviert Platz und berechnet die Größe
+
+В очереди
+In the queue
+Wartet
+
+Готовится
+Preparing
+Wird vorbereitet
+
+На паузе
+Paused
+Pausiert
+
+Открыть {1}
+Open {1}
+{1} öffnen
+
+Показать в Steam
+Show in Steam
+In Steam zeigen
+
+Скачана, Steam раскладывает файлы
+Downloaded, Steam is putting the files in place
+Geladen, Steam legt die Dateien ab
+
+Уже скачаны
+Already downloaded
+Bereits installiert
+
+Устанавливается
+Installing
+Wird installiert
+
+ещё {1}
+{1} more
++{1}
+
+меньше минуты
+under a minute
+unter 1 Min.
+
+около {1} мин
+about {1} min
+ca. {1} Min.
+
+около {1} ч
+about {1} h
+ca. {1} Std.
+
+около {1} ч {2} мин
+about {1} h {2} min
+ca. {1} Std. {2} Min.
+
+Steam ждёт ответа сервера
+Steam is waiting for its server
+Steam wartet auf den Server
+
+ждёт сервер
+waiting for server
+wartet auf Server
+
+После игры загрузку можно продолжить
+You can resume the download after the game
+Nach dem Spiel kannst du den Download fortsetzen
+
+Продолжаю загрузку
+Resuming the download
+Der Download geht weiter
+
+Ставлю на паузу
+Pausing
+Wird pausiert
 """#
 }

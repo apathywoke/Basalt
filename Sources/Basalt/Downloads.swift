@@ -115,7 +115,7 @@ struct DirectX12Row: View {
             DownloadPanel(title: tr("Устанавливаю DirectX 12"), progress: nil, note: tr("Распаковываю и проверяю подпись Apple."))
         case .failed(let text): DirectX12Steps(title: tr("DirectX 12 не установился"), detail: text, isError: true)
         case .missing:
-            DirectX12Steps(title: isNeeded ? tr("Этой игре нужен DirectX 12") : tr("DirectX 12 не установлен"),
+            DirectX12Steps(title: isNeeded ? tr("Нужно дополнение (DirectX 12)") : tr("DirectX 12 не установлен"),
                            detail: tr("Нужен многим новым играм. Его делает Apple и раздаёт бесплатно, ставится один раз для всех игр."))
         }
     }

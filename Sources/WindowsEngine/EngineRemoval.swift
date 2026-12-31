@@ -52,6 +52,23 @@ extension EngineHome {
         if clean != text { try? clean.write(to: file, atomically: true, encoding: .utf8) }
     }
 
+    /// Старым играм нужны 640×480, 800×600 и подобные режимы, а экран MacBook их не предлагает: игра говорит «Cannot find 800x600x32
+    /// video mode» и закрывается. Wine умеет показывать такие режимы сам и растягивать картинку на весь экран.
+    /// Список режимов он собирает один раз на всю среду, поэтому после правки службы Windows нужно перезапустить.
+    var hasOldModes: Bool {
+        (try? String(contentsOf: bottle.appending(path: "user.reg"), encoding: .utf8))?.contains("\"EmulateModeset\"=\"Y\"") == true
+    }
+
+    /// Только пока ни Steam, ни игры не работают.
+    func addOldModes() async {
+        guard !hasOldModes else { return }
+        do {
+            let code = try await run(["reg", "add", "HKCU\\Software\\Wine\\X11 Driver", "/v", "EmulateModeset", "/t", "REG_SZ", "/d", "Y", "/f"], seconds: 40)
+            await stop()
+            if code == 0 { Journal.shared.note("движок", "старые разрешения экрана включены") } else { Journal.shared.warn("движок", "старые разрешения не включились, код \(code)") }
+        } catch { Journal.shared.fail("движок", "старые разрешения не включились", error) }
+    }
+
     private func size(of folder: URL) -> Int64 {
         let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey]
         var total: Int64 = 0

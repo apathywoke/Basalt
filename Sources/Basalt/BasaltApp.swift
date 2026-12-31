@@ -6,10 +6,17 @@ enum Launcher {
     @MainActor static func main() {
         #if DEBUG
         Snapshots.sweep()
-        if CommandLine.arguments.count > 1 { Journal.shared.move(to: .temporaryDirectory.appending(path: "basalt-check-logs")) }
+        if CommandLine.arguments.count > 1 {
+            Journal.shared.move(to: .temporaryDirectory.appending(path: "basalt-check-logs"))
+            Notices.shared.defaults = nil
+        }
         if Snapshots.checksClicks { return Snapshots.runClickChecks() }
         if let folder = Snapshots.checksLanguages { return Snapshots.runLanguages(into: folder) }
         if let folder = Snapshots.checksMenu { return Snapshots.runMenu(into: folder) }
+        if let folder = Snapshots.checksPath { return Snapshots.runPath(into: folder) }
+        if Snapshots.checksLiveLoads { return Snapshots.runLiveLoads() }
+        if let folder = Snapshots.loadsFolder { return Snapshots.runLoads(into: folder) }
+        if let list = Snapshots.signInFolder { return Snapshots.runSignIn(list) }
         if Snapshots.checksMemory { return Snapshots.runMemory() }
         if Snapshots.checksPause { return Snapshots.runPause() }
         if let folder = Snapshots.checksStores { return Snapshots.runStores(into: folder) }
@@ -55,7 +62,7 @@ struct BasaltApp: App {
             }
             CommandGroup(after: .toolbar) {
                 let isLocked = navigator.hasDialog || engine.launch != nil
-                Button(tr("Быстрый поиск")) { navigator.isSearching = true }.keyboardShortcut("k").disabled(isLocked)
+                Button(tr("Найти игру")) { navigator.isSearching = true }.keyboardShortcut("k").disabled(isLocked)
                 Button(tr("Назад")) { navigator.turn(.back) }.keyboardShortcut("[").disabled(isLocked || !navigator.canGoBack)
                 Button(tr("Вперёд")) { navigator.turn(.forward) }.keyboardShortcut("]").disabled(isLocked || !navigator.canGoForward)
                 Divider()
@@ -78,14 +85,24 @@ struct RootView: View {
     @State private var macGames = MacGames()
     @State private var gestures: Gestures?
     @State private var keeper = ArtKeeper()
+    private let notices = Notices.shared
 
     /// Через сколько секунд проверять состояние. `nil`: не проверять.
     private var pace: Double? {
         if engine.isLaunching { return 1 }
         if engine.isPlaying { return 5 }
-        guard scenePhase == .active else { return nil }
+        // Впереди окно Steam, а Basalt ждёт входа или загрузки: следим дальше, иначе ничего не продолжится само.
+        if engine.isExpecting { return 2 }
+        guard scenePhase == .active else { return notices.isWaiting || Loads.shared.isMoving ? 15 : nil }
         if store.account == nil || store.isCollecting { return 2 }
         return navigator.game != nil ? 2 : 5
+    }
+
+    /// Как часто смотреть на загрузки. Пока качается, цифры живые, а во время игры лишнего не читаем.
+    private var loadPace: Double? {
+        if engine.isPlaying || engine.isLaunching { return 15 }
+        if scenePhase == .active { return Loads.shared.isMoving ? 2 : 4 }
+        return Loads.shared.isMoving || notices.isWaiting ? 5 : nil
     }
 
     var body: some View {
@@ -93,6 +110,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
                 UpdateBanner()
+                GameNotice()
                 ProblemBanner()
             }
         }
@@ -121,7 +139,14 @@ struct RootView: View {
                 return engine.isPlaying || engine.isLaunching || engine.directX12 == .connecting
             }
             Updates.shared.start(checks: preferences.checksUpdates)
+            notices.isOn = preferences.notifiesDownloads
+            notices.name = { [store] id in store.games.first { $0.id == id }?.name }
+            notices.open = { [store, navigator] id in if let game = store.games.first(where: { $0.id == id }) { navigator.open(game) } }
+            // Сначала смотрим, что скачано: от этого зависит большая картинка на главной.
+            await engine.look()
+            _ = await store.followLoads(engine)
             await store.start()
+            notices.start()
             await engine.start()
         }
         // Следим за тем, что скачано, удалено и запущено. Во время игры только за ней и редко, чтобы не мешать.
@@ -134,6 +159,16 @@ struct RootView: View {
                 guard !engine.isPlaying, store.account != nil else { continue }
                 await store.refreshInstalls()
                 await store.reloadIfChanged()
+            }
+        }
+        .task(id: loadPace) {
+            while let loadPace, !Task.isCancelled {
+                if store.account != nil, !(await store.followLoads(engine)).isEmpty {
+                    // Докачалась: сразу переносим её к готовым, не дожидаясь общей проверки.
+                    await engine.refresh(games: store.games, settings: preferences.values)
+                    await store.refreshInstalls()
+                }
+                try? await Task.sleep(for: .seconds(loadPace))
             }
         }
         // Вышли из Steam: чужая библиотека на экране не остаётся.
@@ -152,9 +187,10 @@ struct RootView: View {
         // Установка кончилась: дальше нужен человек, поэтому окно входа открываем сами.
         .onChange(of: engine.phase) { _, phase in
             if case .installing = phase { navigator.isSettingUp = true }
-            if phase == .ready, navigator.isSettingUp, !engine.steam.isRunning, !engine.steam.hasSavedLogin { engine.showSteam(preferences.values) }
+            if phase == .ready, navigator.isSettingUp, !engine.steam.isRunning, !engine.steam.hasSavedLogin || engine.wanted != nil { engine.showSteam(preferences.values) }
         }
         .onChange(of: preferences.checksUpdates) { _, isOn in Updates.shared.setChecks(isOn) }
+        .onChange(of: preferences.notifiesDownloads) { _, isOn in notices.isOn = isOn }
         .onChange(of: preferences.keepsJournal) { _, isOn in
             if !isOn { Journal.shared.note("программа", "журнал выключили") }
             Journal.shared.isOn = isOn

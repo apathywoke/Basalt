@@ -206,6 +206,7 @@ private struct SetupJourney: View {
                     Text(detail).font(.system(size: 13)).monospacedDigit().foregroundStyle(setup.problem == nil ? AnyShapeStyle(.white.opacity(0.72)) : AnyShapeStyle(.yellow))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let game = store.games.first(where: { $0.id == engine.wanted }) { next(game) }
                 controls
                 if setup.step != nil { steps }
             }
@@ -248,10 +249,26 @@ private struct SetupJourney: View {
         switch setup.step {
         case .download: return setup.progress?.detailText ?? tr("Готовлю загрузку")
         case .unpack, .tune, .windows, .steam: return tr("Можно пользоваться Basalt, установка идёт в фоне.")
-        case .signIn: return engine.connection == .connecting ? tr("В первый раз Steam обновляется, это может занять пару минут.") : tr("Откроется окно Steam. Пароль вводишь в нём, Basalt его не видит.")
+        case .signIn: return engine.connection == .connecting ? (engine.reopened > 0 ? tr("Окно входа не появилось, поэтому открываю Steam ещё раз.") : tr("В первый раз Steam обновляется, это может занять пару минут.")) : tr("Откроется окно Steam. Пароль вводишь в нём, Basalt его не видит.")
         case .library: return store.games.isEmpty ? tr("Steam загружает список твоих игр. В первый раз это занимает несколько минут.") : tr("Уже нашлось игр: \(store.games.count). Остальные появятся сами.")
         case nil: return tr("Steam подключён, игр в библиотеке: \(store.games.count).")
         }
+    }
+
+    /// Steam ставят ради одной игры: видно, что после входа дойдёт очередь и до неё.
+    private func next(_ game: Game) -> some View {
+        HStack(spacing: 12) {
+            Artwork(url: game.cover, pixels: 120) { Color(white: 0.2) }.frame(width: 28, height: 42).clipShape(.rect(cornerRadius: 5, style: .continuous)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("Потом установим «\(game.name)»")).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(tr("Steam спросит, куда её поставить")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+            }
+            Spacer(minLength: 0)
+            Button { engine.forgetWanted() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 28).contentShape(.circle) }
+                .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7)).help(tr("Не устанавливать игру")).accessibilityLabel(tr("Не устанавливать игру"))
+        }
+        .padding(10).frame(maxWidth: 400)
+        .background(.white.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
     }
 
     @ViewBuilder private var controls: some View {
@@ -273,7 +290,7 @@ private struct SetupJourney: View {
                     HStack(spacing: 14) {
                         Button { engine.showSteam(preferences.values) } label: { Label(engine.steam.isRunning ? tr("Показать окно Steam") : tr("Войти в Steam"), systemImage: "person.crop.circle") }.buttonStyle(PrimaryButton())
                         if engine.steam.isRunning {
-                            Button(tr("Открыть заново")) { engine.restartSteam() }.buttonStyle(QuietButton()).help(tr("Если окна не видно или оно чёрное"))
+                            Button(tr("Открыть заново")) { engine.restartSteam() }.buttonStyle(QuietButton()).disabled(engine.isClosingSteam).help(tr("Если окна не видно или оно чёрное"))
                         }
                     }
                     Text(tr("Отметь в окне Steam «Запомнить меня», чтобы не входить каждый раз.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)

@@ -13,7 +13,8 @@ Play your Windows Steam games on an Apple silicon Mac. Free, no ads, no telemetr
 
 - Installs everything with one button
 - Shows your whole Steam library, no Steam for Mac needed
-- Estimates FPS before you install, shows the real number after you play
+- Pauses and resumes Windows game downloads, shows speed and time left
+- Estimates performance before you install, shows the real FPS after you play
 - Supports DirectX 9–12
 
 **Requires:** M1 or newer, macOS 26, 8 GB of free space, a Steam account.

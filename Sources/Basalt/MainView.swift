@@ -14,7 +14,7 @@ enum Screen: Hashable {
 final class Navigator {
     private(set) var screen: Screen = .home
     private(set) var game: Game?
-    var settingsTab: SettingsTab = .look
+    var settingsTab: SettingsTab = .general
     /// Игра, которую просят удалить: поверх окна открыт вопрос.
     var removing: Game?
     /// Открыт вопрос о выходе из Steam.
@@ -23,9 +23,13 @@ final class Navigator {
     var isRemovingStore = false
     /// Скачанный у Apple образ: открыта лицензия, после неё начнётся установка.
     var license: URL?
-    var hasDialog: Bool { isRemovingStore || folder != nil || isSearching || options != nil || removing != nil || isSigningOut || license != nil }
+    var hasDialog: Bool { isRemovingStore || report != nil || ending != nil || folder != nil || isSearching || options != nil || removing != nil || isSigningOut || license != nil }
     /// Игра, для которой открыты настройки.
     var options: Game?
+    /// Отчёт о проблеме с игрой.
+    var report: ReportDraft?
+    /// Игра, которую просят завершить.
+    var ending: Game?
     /// Папка, которую создают или меняют.
     var folder: FolderDraft?
     /// Открыт быстрый поиск.
@@ -70,7 +74,7 @@ final class Navigator {
         // Страница возвращается в карточку, только если под ней тот же экран.
         if game == nil || stop.game != nil || stop.screen != screen { origin = stop.game != nil && stop.screen == screen ? stop.origin : nil }
         if let game = stop.game { highlighted = game }
-        if closingDialogs { (removing, options, license, folder, isSigningOut, isSearching, isRemovingStore) = (nil, nil, nil, nil, false, false, false) }
+        if closingDialogs { (removing, options, license, folder, isSigningOut, isSearching, isRemovingStore, report, ending) = (nil, nil, nil, nil, false, false, false, nil, nil) }
         (screen, game) = (stop.screen, stop.game)
     }
 
@@ -289,10 +293,11 @@ struct MainView: View {
         .animation(.smooth(duration: Grow.duration), value: navigator.game)
         .animation(.easeOut(duration: 0.2), value: navigator.screen)
         .background {
-            Backdrop(game: navigator.highlighted ?? store.banner(preferences.values) ?? store.featured)
+            Backdrop(game: navigator.highlighted ?? store.banner(preferences.values, engine) ?? store.featured)
         }
         .overlay(alignment: .bottomTrailing) {
-            if let summary = engine.history.latest, let game = store.games.first(where: { $0.id == summary.game }) {
+            // Про сбой скажет плашка, хвалить скорость тут не к месту.
+            if let summary = engine.history.latest, engine.trouble?.game != summary.game, let game = store.games.first(where: { $0.id == summary.game }) {
                 SummaryCard(game: game, record: summary.record).tinted(by: game).id(summary.record.ended)
                     .padding(24).transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -311,6 +316,8 @@ struct MainView: View {
             ZStack {
                 if let game = navigator.options { GameOptions(game: game).tinted(by: game).transition(.opacity) }
                 if let game = navigator.removing { RemovalDialog(game: game).transition(.opacity) }
+                if let game = navigator.ending { EndGameDialog(game: game).transition(.opacity) }
+                if let draft = navigator.report { ReportDialog(draft: draft).tinted(by: draft.game).transition(.opacity) }
                 if navigator.isSigningOut { SignOutDialog().transition(.opacity) }
                 if navigator.isRemovingStore { RemoveStoreDialog().transition(.opacity) }
                 if let file = navigator.license { LicenseDialog(file: file).transition(.opacity) }
@@ -322,6 +329,8 @@ struct MainView: View {
         }
         .animation(.easeOut(duration: 0.18), value: navigator.removing)
         .animation(.easeOut(duration: 0.18), value: navigator.options)
+        .animation(.easeOut(duration: 0.18), value: navigator.ending)
+        .animation(.easeOut(duration: 0.18), value: navigator.report)
         .animation(.easeOut(duration: 0.18), value: navigator.isSigningOut)
         .animation(.easeOut(duration: 0.18), value: navigator.isRemovingStore)
         .animation(.easeOut(duration: 0.18), value: navigator.license)
@@ -376,7 +385,7 @@ struct Sidebar: View {
     private var isCompact: Bool { preferences.isSidebarCompact }
 
     var body: some View {
-        let installed = store.installed(engine)
+        let installed = store.ready(engine)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
@@ -398,6 +407,7 @@ struct Sidebar: View {
             }
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
+            LoadCard()
             StoresRow()
             SidebarRow(screen: .settings, title: tr("Настройки"), symbol: "gearshape")
             AccountRow(isCompact: isCompact)

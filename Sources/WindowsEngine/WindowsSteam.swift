@@ -10,6 +10,10 @@ public struct WindowsSteam: Sendable {
         public var hasSavedLogin = false
         /// Папка запущенной игры в `steamapps/common`, маленькими буквами.
         public var runningFolder: String?
+        /// Когда открыли нынешний Steam.
+        public var opened: Date?
+        /// Окно Steam. Имеет смысл, пока вход не выполнен.
+        public var window = SteamWindow.preparing
         public init() {}
     }
 
@@ -23,10 +27,15 @@ public struct WindowsSteam: Sendable {
     public init(home: EngineHome) { self.home = home }
 
     public func status() -> Status {
-        var status = Status()
-        for (pid, command) in commands() {
+        var status = Status(), opened: Date?
+        let programs = commands()
+        for (pid, command) in programs {
             let lower = command.lowercased()
-            if lower.contains("\\steam\\steam.exe") { status.isRunning = true }
+            if lower.contains("\\steam\\steam.exe") {
+                status.isRunning = true
+                // Просьбы вроде «открой окно» передаёт ещё одна короткая копия steam.exe: главная та, что открыта раньше.
+                if let date = Self.started(pid) { opened = min(opened ?? date, date) }
+            }
             if Self.isHelper(command) { continue }
             if let range = lower.range(of: "\\steamapps\\common\\") {
                 status.runningFolder = lower[range.upperBound...].split(separator: "\\").first.map(String.init)
@@ -35,8 +44,13 @@ public struct WindowsSteam: Sendable {
                 status.runningFolder = Self.gameFolder(in: Self.currentFolder(of: pid))
             }
         }
-        status.isSignedIn = status.isRunning && lastConnectionState() == "Logged On"
+        status.opened = opened
+        status.isSignedIn = status.isRunning && lastConnectionState(since: opened) == "Logged On"
         status.hasSavedLogin = hasSavedLogin
+        if let opened, !status.isSignedIn {
+            status.window = window(since: opened)
+            if case .loading = status.window, Self.isOnScreen(programs) { status.window = .shown }
+        }
         return status
     }
 
@@ -85,7 +99,7 @@ public struct WindowsSteam: Sendable {
         return path[range.upperBound...].split(separator: "/").first.map(String.init)
     }
 
-    private static func currentFolder(of pid: pid_t) -> String? {
+    static func currentFolder(of pid: pid_t) -> String? {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
@@ -93,17 +107,19 @@ public struct WindowsSteam: Sendable {
     }
 
     /// Последнее состояние связи из журнала Steam: «Logged On», «Logged Off», «Connecting»…
-    func lastConnectionState() -> String? {
+    /// `since`: когда открыли нынешний Steam. Запись прошлого запуска о входе ещё ничего не значит.
+    func lastConnectionState(since: Date? = nil) -> String? {
         let file = home.steam.appending(path: "logs/connection_log.txt")
         guard let handle = try? FileHandle(forReadingFrom: file), let end = try? handle.seekToEnd() else { return nil }
         defer { try? handle.close() }
         try? handle.seek(toOffset: end > 60_000 ? end - 60_000 : 0)
         guard let data = try? handle.readToEnd() else { return nil }
-        return Self.connectionState(in: String(decoding: data, as: UTF8.self))
+        return Self.connectionState(in: String(decoding: data, as: UTF8.self), since: since)
     }
 
-    static func connectionState(in log: String) -> String? {
+    static func connectionState(in log: String, since: Date? = nil) -> String? {
         for line in log.split(whereSeparator: \.isNewline).reversed() {
+            if let since, let date = date(of: line), date < since.addingTimeInterval(-1) { return nil }
             // [2026-12-28 21:35:30] [Logged On, 0, 7] ...
             guard let start = line.range(of: "] [")?.upperBound, let comma = line[start...].firstIndex(of: ",") else { continue }
             let state = line[start..<comma]
@@ -119,6 +135,7 @@ public struct WindowsSteam: Sendable {
         let home = home, onFailure = onFailure, onClose = onClose, steam = self
         Task.detached {
             var arguments = arguments
+            if steam.commands().isEmpty { await home.addOldModes() }
             for _ in 0..<5 {
                 let process = home.makeProcess([Self.program, "-no-cef-sandbox", "-cef-use-vulkan"] + arguments)
                 try? FileManager.default.createDirectory(at: home.logs, withIntermediateDirectories: true)
@@ -183,6 +200,16 @@ public struct WindowsSteam: Sendable {
 
     public func showWindow(isRunning: Bool) {
         if isRunning { send(["steam://open/main"]) } else { start() }
+    }
+
+    public func showDownloads(isRunning: Bool) {
+        if isRunning { send(["steam://open/downloads"]) } else { start(["steam://open/downloads"]) }
+    }
+
+    /// Пауза и продолжение всех загрузок. Это собственная команда Steam, та же, что у кнопки в его окне.
+    public func enableDownloads(_ isOn: Bool, isRunning: Bool) {
+        // Закрытый Steam и так ничего не качает, а открывшись, продолжает сам.
+        if isRunning { send(["+app_download_enable", isOn ? "1" : "0"]) } else if isOn { start(["-silent"]) }
     }
 
     public func quit() async {

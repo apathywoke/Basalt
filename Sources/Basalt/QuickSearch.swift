@@ -24,7 +24,7 @@ enum QuickMatch {
         }.min()
     }
 
-    static func find(_ query: String, in games: [Game], installed: Set<Int>) -> [Game] {
+    static func find(_ query: String, in games: [Game], installed: Set<Int>, limit: Int = 60) -> [Game] {
         let variants = variants(query)
         func order(_ a: Game, _ b: Game) -> Bool {
             (installed.contains(a.id) ? 0 : 1, b.lastPlayed ?? .distantPast, a.name) < (installed.contains(b.id) ? 0 : 1, a.lastPlayed ?? .distantPast, b.name)
@@ -32,7 +32,7 @@ enum QuickMatch {
         // Пустая строка: то, во что играли недавно.
         if variants.isEmpty { return Array(games.filter(\.wasPlayed).sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }.prefix(7)) }
         return games.compactMap { game in score(game.name, variants).map { (game, $0) } }
-            .sorted { $0.1 == $1.1 ? order($0.0, $1.0) : $0.1 < $1.1 }.prefix(7).map(\.0)
+            .sorted { $0.1 == $1.1 ? order($0.0, $1.0) : $0.1 < $1.1 }.prefix(limit).map(\.0)
     }
 }
 
@@ -67,7 +67,16 @@ struct QuickSearch: View {
                 .padding(.horizontal, 20).frame(height: 60)
                 if !games.isEmpty {
                     Divider()
-                    VStack(spacing: 2) { ForEach(Array(games.enumerated()), id: \.element.id) { index, game in row(game, index == selected).onTapGesture { choose(game) } } }.padding(8)
+                    ScrollViewReader { scroll in
+                        ScrollView {
+                            LazyVStack(spacing: 2) { ForEach(Array(games.enumerated()), id: \.element.id) { index, game in Button { choose(game) } label: { row(game, index == selected) }.buttonStyle(.plain).focusable(false).id(game.id) } }.padding(8)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        // Семь строк на виду, остальное прокруткой.
+                        .frame(height: min(CGFloat(games.count), 7) * 56 + 14)
+                        .onChange(of: selected) { if games.indices.contains(selected) { scroll.scrollTo(games[selected].id) } }
+                        .onChange(of: query) { if let first = games.first { scroll.scrollTo(first.id, anchor: .bottom) } }
+                    }
                     Text(tr("↩ играть или открыть · ⌘↩ страница игры")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).padding(.bottom, 10)
                 } else {
                     Text(tr("Ничего не нашлось")).font(.system(size: 14)).foregroundStyle(.white.opacity(0.6)).padding(22)

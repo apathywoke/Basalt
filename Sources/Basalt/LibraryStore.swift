@@ -82,6 +82,14 @@ struct HistoryDay: Identifiable, Equatable {
     }
 }
 
+extension InstallState {
+    /// Проценты берём из общего расчёта загрузок, чтобы они везде совпадали.
+    @MainActor func counted(_ id: Int) -> InstallState {
+        guard case .downloading = self, let item = Loads.shared.item(id) else { return self }
+        return .downloading(item.stage == .done ? 1 : item.part)
+    }
+}
+
 /// Копия игры на диске и тот Steam, который ей управляет.
 struct GameCopy: Equatable {
     enum Place { case mac, windows }
@@ -129,6 +137,7 @@ final class LibraryStore {
     private let steam: Steam
     /// Steam внутри движка: главный источник библиотеки.
     private let engineSteam: Steam
+    private let logs: (mac: DownloadLog, windows: DownloadLog)
     private static let accountKey = "steamAccountID"
     private let defaults: UserDefaults
     /// По этим датам видно, что Steam дописал свои файлы.
@@ -148,6 +157,7 @@ final class LibraryStore {
         let home = EngineHome()
         (self.steam, self.defaults, self.findMacSteam) = (steam, defaults, findMacSteam)
         self.engineSteam = engineSteam ?? Steam(root: home.steam, drive: home.drive)
+        logs = (DownloadLog(steam: steam.root), DownloadLog(steam: self.engineSteam.root))
         hasMacSteam = findMacSteam()
     }
 
@@ -212,6 +222,8 @@ final class LibraryStore {
             guard let first = lists.first else { return (nil, stamp) }
             return (lists.dropFirst().reduce(first.merged(with: [])) { $0.merged(with: $1) }, stamp)
         }.value
+        // Что скачано, узнаём до первого показа, чтобы главная не сменила картинку на глазах.
+        if games.isEmpty { await refreshInstalls() }
         guard self.account == account else { return }
         stamp = fresh
         if let loaded {
@@ -248,6 +260,7 @@ final class LibraryStore {
         folders = names
         let present = findMacSteam()
         if present != hasMacSteam { hasMacSteam = present }
+        Notices.shared.follow(installs, fresh)
         if fresh != installs { installs = fresh }
         if weights != sizes { sizes = weights }
         if let id = removing, fresh[id] == nil { removing = nil }
@@ -255,8 +268,8 @@ final class LibraryStore {
 
     /// Установленная или скачиваемая копия игры. Родная для Mac важнее.
     func copy(of game: Game, _ engine: EngineStore) -> GameCopy? {
-        if let state = installs[game.id] { return GameCopy(place: .mac, state: state, size: sizes[game.id]) }
-        return engine.installs[game.id].map { GameCopy(place: .windows, state: $0, size: engine.sizes[game.id]) }
+        if let state = installs[game.id] { return GameCopy(place: .mac, state: state.counted(game.id), size: sizes[game.id]) }
+        return engine.installs[game.id].map { GameCopy(place: .windows, state: $0.counted(game.id), size: engine.sizes[game.id]) }
     }
 
     /// Родная версия для Mac лучше: ей не нужен движок. Но если стоит только Windows-копия, играть будем в неё.
@@ -282,9 +295,33 @@ final class LibraryStore {
 
     func installed(_ engine: EngineStore) -> Set<Int> { Set(installs.keys).union(engine.installs.keys) }
 
+    /// Скачанные до конца: без тех, что ещё качаются.
+    func ready(_ engine: EngineStore) -> Set<Int> {
+        Set(installs.filter { $0.value == .installed }.keys).union(engine.installs.filter { $0.value == .installed }.keys)
+    }
+
+    /// Что сейчас качают оба Steam. Возвращает то, что только что докачалось.
+    func followLoads(_ engine: EngineStore) async -> Set<Int> {
+        let steam = steam, engineSteam = engineSteam, hasEngine = engine.phase == .ready, logs = logs, engineOpened = engine.steam.isRunning ? engine.steam.opened ?? .distantPast : nil
+        let macOpened = NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam").first.map { $0.launchDate ?? .distantPast }
+        let (mac, windows, macReady, windowsReady) = await Task.detached(priority: .utility) { () -> ([Int: SteamDownload], [Int: SteamDownload], Set<Int>, Set<Int>) in
+            func ready(_ steam: Steam) -> Set<Int> { Set(steam.installs().filter { $0.value == .installed }.keys) }
+            return (steam.downloads(logs.mac, opened: macOpened), hasEngine ? engineSteam.downloads(logs.windows, opened: engineOpened) : [:], ready(steam), hasEngine ? ready(engineSteam) : [])
+        }.value
+        return Loads.shared.update(mac: mac, windows: windows, macReady: macReady, windowsReady: windowsReady)
+    }
+
+    /// Окно загрузок того Steam, который качает игру.
+    func showLoads(_ place: GameCopy.Place, _ engine: EngineStore) {
+        if place == .windows { engine.showDownloads() } else { _ = openURL(URL(string: "steam://open/downloads")!) }
+    }
+
+    /// Удаляет игру Steam, поэтому без него никак. Оставленные игры убирают все вместе в «Магазинах».
+    func canRemove(_ game: Game, _ engine: EngineStore) -> Bool { copy(of: game, engine) != nil && (installs[game.id] != nil || !engine.isKept(game.id)) }
+
     /// Просит удалить игру тот Steam, который её поставил. Файлы Basalt сам не трогает.
     func uninstall(_ game: Game, _ engine: EngineStore) {
-        guard let copy = copy(of: game, engine) else { return }
+        guard canRemove(game, engine), let copy = copy(of: game, engine) else { return }
         if copy.place == .windows { return engine.uninstall(game) }
         guard let url = URL(string: "steam://uninstall/\(game.id)"), openURL(url) else { return }
         removing = game.id
@@ -307,6 +344,7 @@ final class LibraryStore {
             return false
         }
         failedToOpen = nil
+        if installs[game.id] != .installed { Notices.shared.expect(game.id) }
         launching = game.id
         Task {
             try? await Task.sleep(for: .seconds(8))
@@ -321,22 +359,40 @@ final class LibraryStore {
     /// Одно число на весь запуск, чтобы случайный баннер не менялся при каждой перерисовке.
     private let seed = Int.random(in: 0..<1_000_000)
 
-    func banner(_ settings: Settings) -> Game? {
+    /// Случайная игра, выбранная в этот раз. Держим её, даже когда список вокруг меняется.
+    @ObservationIgnored private var picked: Int?
+
+    private func pick(_ games: [Game]) -> Game? {
+        if let game = games.first(where: { $0.id == picked }) { return game }
+        let games = games.contains { $0.hero != nil } ? games.filter { $0.hero != nil } : games
+        guard !games.isEmpty else { return nil }
+        let game = games[seed % games.count]
+        picked = game.id
+        return game
+    }
+
+    /// Сначала то, во что можно играть сразу, потом игры, которым не хватает только Steam. Ничего не скачано: любая, что пойдёт на Mac.
+    func banner(_ settings: Settings, _ engine: EngineStore) -> Game? {
         switch settings.banner {
         case .off: return nil
-        case .last: return visible(.played, sort: .recent, settings: settings).first
         case .mostPlayed: return visible(.played, sort: .playtime, settings: settings).first
-        case .random:
-            let games = visible(.all, sort: .name, settings: settings).filter { $0.hero != nil }
-            return games.isEmpty ? nil : games[seed % games.count]
+        case .last, .random:
+            let downloaded = visible(.downloaded, sort: .recent, settings: settings, installed: ready(engine))
+            for games in [downloaded.filter { !needsSteam($0, engine) }, downloaded] where !games.isEmpty {
+                if settings.banner == .last, let last = games.first, last.wasPlayed { return last }
+                return pick(games)
+            }
+            return pick(visible(.all, sort: .name, settings: settings).filter { runsNatively($0, engine) || $0.antiCheat != .blocking })
         }
     }
 
-    func games(for section: HomeSection, settings: Settings) -> [Game] {
+    /// Стоит только копия для Windows, а Steam от Basalt удалён.
+    func needsSteam(_ game: Game, _ engine: EngineStore) -> Bool { installs[game.id] == nil && engine.isKept(game.id) }
+
+    /// `banner`: игра с большой картинки, второй раз рядом с ней её не показываем.
+    func games(for section: HomeSection, settings: Settings, banner: Game? = nil) -> [Game] {
         switch section {
-        case .recent:
-            let recent = visible(.played, sort: .recent, settings: settings)
-            return settings.banner == .last ? Array(recent.dropFirst()) : recent
+        case .recent: return visible(.played, sort: .recent, settings: settings).filter { $0.id != banner?.id }
         case .favorites: return visible(.favorites, sort: settings.sort, settings: settings)
         case .mostPlayed: return visible(.played, sort: .playtime, settings: settings)
         case .macUnplayed:

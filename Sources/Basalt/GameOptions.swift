@@ -20,6 +20,13 @@ struct GameOptions: View {
             speed.padding(.top, 6)
             Divider().padding(.vertical, 6)
             trouble
+            Line(tr("Не помогло?"), tr("Собери отчёт об этой игре")) {
+                Button(tr("Сообщить о проблеме")) {
+                    navigator.options = nil
+                    navigator.report = ReportDraft(game: game)
+                }
+                .buttonStyle(QuietButton())
+            }
             HStack {
                 Text(tr("Подействует при следующем запуске.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
                 Spacer()

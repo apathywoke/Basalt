@@ -61,12 +61,13 @@ struct PageClip: Shape {
 /// Фон уезжающего экрана. Совпадает с общим фоном окна, иначе в начале движения он бы дёрнулся.
 struct PageBackdrop: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(EngineStore.self) private var engine
     @Environment(Preferences.self) private var preferences
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
         let page = navigator.page.frame
-        Backdrop(game: navigator.highlighted ?? store.banner(preferences.values) ?? store.featured)
+        Backdrop(game: navigator.highlighted ?? store.banner(preferences.values, engine) ?? store.featured)
             .frame(width: page.maxX, height: page.maxY)
             .offset(x: -page.minX, y: -page.minY)
             .frame(width: page.width, height: page.height, alignment: .topLeading)

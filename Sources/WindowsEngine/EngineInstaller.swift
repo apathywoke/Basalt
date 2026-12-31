@@ -18,10 +18,10 @@ public enum EngineProblem: LocalizedError, Equatable {
 
 public enum EngineStep: String, Sendable, CaseIterable {
     case rosetta = "Ставлю Rosetta"
-    case download = "Скачиваю движок и Steam"
+    case download = "Скачиваю Steam"
     case unpack = "Распаковываю"
     case tune = "Настраиваю под этот Mac"
-    case windows = "Готовлю Windows"
+    case windows = "Готовлю запуск игр"
     case steam = "Ставлю Steam"
 }
 
