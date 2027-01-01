@@ -1,0 +1,18 @@
+[en]
+- The game page now shows your recent sessions: when and how long you played, the frame rate and whether the game ran smoothly. Advice after a game stays there too
+- Covers are easier to see: the performance estimate is now a small dot, and the words appear when you point at it
+- Game settings are shorter. Launch options and help with problems moved to “More options”
+- The delete button is now away from the other buttons, and game logos line up
+- Basalt's journal now records the likely cause of long freezes in a game
+[ru]
+- На странице игры появились последние запуски: когда и сколько ты играл, сколько было кадров и шла ли игра плавно. Там же остаётся совет после игры
+- Обложки лучше видно: оценка производительности теперь маленькая точка, а слова появляются при наведении
+- Настройки игры стали короче. Параметры запуска и помощь при сбоях лежат в разделе «Дополнительно»
+- Кнопка удаления стоит отдельно от остальных, а логотипы игр выровнены
+- Журнал Basalt записывает вероятную причину долгих замираний в игре
+[de]
+- Die Spielseite zeigt jetzt, wann und wie lange du zuletzt gespielt hast, die Bildrate und ob das Spiel flüssig lief. Auch der Tipp nach dem Spielen bleibt dort
+- Cover sind besser zu sehen: Die Leistungsschätzung ist jetzt ein kleiner Punkt, der Text erscheint beim Darüberfahren
+- Die Spieleinstellungen sind kürzer. Startoptionen und Hilfe bei Problemen stehen unter „Weitere Optionen“
+- Der Löschknopf steht jetzt getrennt von den anderen, und die Spiellogos sind ausgerichtet
+- Basalts Protokoll hält die wahrscheinliche Ursache langer Aussetzer im Spiel fest
