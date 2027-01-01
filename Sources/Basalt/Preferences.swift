@@ -522,6 +522,13 @@ final class Preferences {
 
     var holo: HoloStyle { HoloStyle(settings: values, isPaused: isLowPower) }
 
+    /// Игру удалили начисто: её настроек больше не помним. Избранное, папки и скрытие оставляем, они про библиотеку.
+    func forget(_ game: Int) {
+        (values.gameSpeed[game], values.frameLimits[game], values.launchArguments[game], values.windowModes[game], values.directX12Games[game]) = (nil, nil, nil, nil, nil)
+        values.calmGames.remove(game)
+        values.plainMathGames.remove(game)
+    }
+
     /// Возвращает вид к исходному. Избранное и скрытые игры не трогает.
     func reset() {
         var fresh = Settings()

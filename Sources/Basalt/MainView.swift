@@ -317,7 +317,7 @@ struct MainView: View {
         .overlay {
             ZStack {
                 if let game = navigator.options { GameOptions(game: game).tinted(by: game).transition(.opacity) }
-                if let game = navigator.removing { RemovalDialog(game: game).transition(.opacity) }
+                if let game = navigator.removing { RemovalDialog(game: game).tinted(by: game).transition(.opacity) }
                 if let game = navigator.ending { EndGameDialog(game: game).transition(.opacity) }
                 if let draft = navigator.report { ReportDialog(draft: draft).tinted(by: draft.game).transition(.opacity) }
                 if navigator.isSigningOut { SignOutDialog().transition(.opacity) }
@@ -346,36 +346,6 @@ struct MainView: View {
         }
         .animation(.easeInOut(duration: 0.35), value: engine.launch)
         .ignoresSafeArea(edges: .top)
-    }
-}
-
-/// Вопрос перед удалением. Окончательно спрашивает и удаляет сам Steam.
-struct RemovalDialog: View {
-    let game: Game
-    @Environment(LibraryStore.self) private var store
-    @Environment(EngineStore.self) private var engine
-    @Environment(Navigator.self) private var navigator
-
-    var body: some View {
-        Dialog(close: { navigator.removing = nil }) {
-            Text(tr("Удалить «\(game.name)»?")).font(.system(size: 20, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-            Text(message).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
-                Spacer()
-                Button(tr("Отмена")) { navigator.removing = nil }.buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
-                Button(tr("Удалить")) {
-                    store.uninstall(game, engine)
-                    navigator.removing = nil
-                }
-                .buttonStyle(DangerButton())
-            }
-            .padding(.top, 8)
-        }
-    }
-
-    private var message: String {
-        let space = store.copy(of: game, engine)?.size.map { tr("Освободится \($0.shortSizeText).") + " " } ?? ""
-        return space + tr("Дальше откроется Steam и попросит подтвердить удаление. Игра останется в библиотеке, её можно будет скачать снова.")
     }
 }
 

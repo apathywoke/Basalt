@@ -308,6 +308,21 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         navigator.restart(at: .home)
     }
 
+    /// Ожидание удаления: помнится, кончается и забывает настройки только той игры.
+    private static func checkPending(_ check: (String, Bool) -> Void) {
+        let home = EngineHome(root: .temporaryDirectory.appending(path: "pending-\(UUID().uuidString)")), now = Date()
+        let removal = PendingRemoval(leftovers: GameLeftovers(id: 10, name: "Game", folder: "Game", home: home), isClean: true, asked: now)
+        check("просьба убрать начисто переживает перезапуск", (try? JSONEncoder().encode(removal)).flatMap { try? JSONDecoder().decode(PendingRemoval.self, from: $0) } == removal)
+        check("отменили в Steam: через 15 минут просьба забыта", !removal.isExpired(now + 600) && removal.isExpired(now + 1000))
+        let preferences = freshPreferences()
+        preferences.frameLimits = [10: 30, 11: 60]
+        preferences.windowModes = [10: .window]
+        preferences.launchArguments = [10: "-novid"]
+        preferences.favorites = [10]
+        preferences.forget(10)
+        check("забываем настройки только удалённой игры", preferences.frameLimits == [11: 60] && preferences.windowModes.isEmpty && preferences.launchArguments.isEmpty && preferences.favorites == [10])
+    }
+
     /// Совет, принятый и нет, и ответ после следующей игры.
     private static func checkAdvice(_ check: (String, Bool) -> Void) {
         let file = FileManager.default.temporaryDirectory.appending(path: "advice-\(UUID().uuidString).json"), preferences = freshPreferences()
@@ -1400,6 +1415,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                         sample.set(.off)
                         navigator.isShowingDiagnostics = true
                     }),
+                    ("removing", { navigator in navigator.show(.library(.all)); navigator.removing = store.games.first { $0.id == 48000 } }),
                     ("advice", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 38, seconds: 2560, ended: Date()), note: .advice(.smaller, sampleFacts(38))) }),
                     ("memory", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 31, slowShare: 0.1, seconds: 2560, ended: Date()), note: .advice(.memory, sampleFacts(31))) }),
                     ("useless", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 39, seconds: 2560, ended: Date()), note: .useless(.init(advice: .smaller, before: sampleFacts(38), size: .full, limit: nil), now: sampleFacts(39))) }),
@@ -1601,6 +1617,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             await checkTips(check)
             await checkDiagnostics(check)
             checkAdvice(check)
+            checkPending(check)
             await checkSources(store, check)
             engine.preview(EngineStore.Phase.missing)
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])
@@ -1668,7 +1685,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 await click(window, x: 738, y: 462)
                 check("корзина на странице сначала спрашивает", navigator.removing == windowsGame && actions.count == before)
                 try? await Task.sleep(for: .milliseconds(400))
-                await click(window, x: 685, y: 466)
+                await click(window, x: 705, y: 551)
                 check("«Отмена» ничего не удаляет", navigator.removing == nil && actions.count == before)
                 navigator.show(.library(.downloaded))
                 try? await Task.sleep(for: .milliseconds(600))
@@ -1679,7 +1696,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 check("под вопросом ничего не нажимается", navigator.screen == .library(.downloaded))
                 navigator.removing = windowsGame
                 try? await Task.sleep(for: .milliseconds(400))
-                await click(window, x: 787, y: 466)
+                await click(window, x: 811, y: 551)
                 check("«Удалить» просит Steam удалить игру", actions.last == .uninstall(304430) && actions.count == before + 1 && navigator.removing == nil)
                 check("ждём подтверждения в Steam", engine.removing == 304430)
                 engine.update(status: signedIn(), installs: [:], folders: [:])

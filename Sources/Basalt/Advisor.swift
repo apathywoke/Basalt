@@ -79,6 +79,11 @@ final class Advisor {
         save()
     }
 
+    func forget(_ game: Int) {
+        (saved.taken[game], saved.ignored[game]) = (nil, nil)
+        save()
+    }
+
     private func save() {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         do { try JSONEncoder().encode(saved).write(to: file, options: .atomic) } catch { Journal.shared.fail("совет", "не сохранился", error) }

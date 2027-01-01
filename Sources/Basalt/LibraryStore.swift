@@ -320,9 +320,9 @@ final class LibraryStore {
     func canRemove(_ game: Game, _ engine: EngineStore) -> Bool { copy(of: game, engine) != nil && (installs[game.id] != nil || !engine.isKept(game.id)) }
 
     /// Просит удалить игру тот Steam, который её поставил. Файлы Basalt сам не трогает.
-    func uninstall(_ game: Game, _ engine: EngineStore) {
+    func uninstall(_ game: Game, _ engine: EngineStore, leftovers: GameLeftovers? = nil, isClean: Bool = false) {
         guard canRemove(game, engine), let copy = copy(of: game, engine) else { return }
-        if copy.place == .windows { return engine.uninstall(game) }
+        if copy.place == .windows { return engine.uninstall(game, leftovers: leftovers, isClean: isClean) }
         guard let url = URL(string: "steam://uninstall/\(game.id)"), openURL(url) else { return }
         removing = game.id
         Task {

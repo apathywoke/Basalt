@@ -22,6 +22,7 @@ case "unit":
     checkValveSignature(check)
     checkTrace(check)
     try checkWindowModes(check)
+    try await checkRemoval(check)
     check("параметры запуска делятся как в Windows", LaunchArguments.split(#"-windowed  +map "my map" %command% -w 1280"#) == ["-windowed", "+map", "my map", "-w", "1280"] && LaunchArguments.split("  ").isEmpty)
     let tipped = LaunchArguments.toggle("-w 1280 -h 832", in: "-novid")
     check("подсказка включается и убирается, не трогая своё", tipped == "-novid -w 1280 -h 832" && LaunchArguments.contains("-w 1280 -h 832", in: tipped) && LaunchArguments.toggle("-w 1280 -h 832", in: tipped) == "-novid" && LaunchArguments.toggle("-novid", in: #"-novid +map "my map""#) == #"+map "my map""#)
@@ -352,6 +353,21 @@ case "kinds":
         let kind = GameKind(folder: home.gameFolder(name))
         print(id, name, kind?.rawValue ?? "движок незнаком", kind?.windowModes.map(\.rawValue) ?? [])
     }
+case "leftovers":
+    // enginecheck leftovers: что нашлось бы при удалении каждой игры. Только смотрит
+    let home = EngineHome(), library = Steam(root: home.steam, drive: home.drive), names = library.installNames()
+    for (id, folder) in library.installFolders().sorted(by: { $0.value < $1.value }) where id != 228980 {
+        let found = GameLeftovers(id: id, name: names[id] ?? folder, folder: folder, home: home)
+        print(folder, "| сохранения:", found.saves, found.savesSize, "байт | облако:", found.isInCloud, "| временные:", found.temporary, "| реестр:", found.registry ?? "нет", "| папка пуста:", GameLeftovers.isEmptyShell(home.gameFolder(folder)))
+    }
+case "sweep":
+    // enginecheck sweep <папка Basalt> <номер> <название> <папка игры>: полная уборка на отдельной копии. Настоящую папку не принимает
+    let list = Array(arguments), root = URL(filePath: list[1])
+    guard root.resolvingSymlinksInPath().path != EngineHome.standard.resolvingSymlinksInPath().path else { print("только на копии"); exit(2) }
+    let home = EngineHome(root: root), left = GameLeftovers(id: Int(list[2])!, name: list[3], folder: list[4], home: home)
+    print("нашлось:", left.saves, left.registry ?? "нет")
+    try FileManager.default.removeItem(at: home.steam.appending(path: "steamapps/appmanifest_\(left.id).acf"))
+    print("в Корзине:", try await left.sweep(home, isClean: true, others: [])?.path ?? "ничего")
 case "close-window":
     WindowsSteam(home: EngineHome()).closeWindow()
     try await Task.sleep(for: .milliseconds(300))

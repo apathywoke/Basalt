@@ -373,10 +373,6 @@ Verlauf
 Graphite
 Graphit
 
-Дальше откроется Steam и попросит подтвердить удаление. Игра останется в библиотеке, её можно будет скачать снова.
-Steam will open next and ask you to confirm. The game stays in your library, so you can download it again.
-Danach öffnet sich Steam und bittet um Bestätigung. Das Spiel bleibt in deiner Bibliothek und lässt sich erneut herunterladen.
-
 Для знатоков
 For experts
 Für Kenner
@@ -2588,5 +2584,45 @@ Größe oder Fenster stehen schon in den Startoptionen. Diese gehen vor.
 «Баланс» и «Быстро» работают только на весь экран.
 “Balanced” and “Speed” only work in full screen.
 „Ausgewogen“ und „Tempo“ wirken nur im Vollbild.
+
+Только игру
+Only the game
+Nur das Spiel
+
+Сохранения и настройки останутся
+Saves and settings stay
+Spielstände und Einstellungen bleiben
+
+Начисто
+Everything
+Alles
+
+Ищу сохранения и настройки…
+Looking for saves and settings…
+Suche Spielstände und Einstellungen…
+
+Отдельных сохранений не нашёл. Остатки папки игры уйдут в Корзину
+No separate saves found. What is left of the game folder goes to the Trash
+Keine eigenen Spielstände gefunden. Reste des Spielordners kommen in den Papierkorb
+
+Сохранения и настройки ({1}) уйдут в Корзину
+Saves and settings ({1}) go to the Trash
+Spielstände und Einstellungen ({1}) kommen in den Papierkorb
+
+Копия в облаке Steam останется
+The copy in the Steam cloud stays
+Die Kopie in der Steam-Cloud bleibt
+
+Дальше Steam попросит подтвердить удаление. Игра останется в библиотеке, её можно поставить снова.
+Steam will ask you to confirm. The game stays in your library and can be installed again.
+Steam fragt dann noch einmal nach. Das Spiel bleibt in der Bibliothek und lässt sich wieder installieren.
+
+Сохранения остались на месте
+The saves are still there
+Die Spielstände sind noch da
+
+Игра удалена, но её сохранения и настройки убрать не получилось.
+The game is gone, but its saves and settings couldn't be removed.
+Das Spiel ist gelöscht, aber seine Spielstände und Einstellungen ließen sich nicht entfernen.
 """#
 }

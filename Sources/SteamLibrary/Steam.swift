@@ -197,6 +197,11 @@ public struct Steam: Sendable {
         manifests().compactMapValues { $0["installdir"]?.string }
     }
 
+    /// Названия установленных игр, как их пишет Steam.
+    public func installNames() -> [Int: String] {
+        manifests().compactMapValues { $0["name"]?.string }
+    }
+
     /// Сколько установленные игры занимают на диске.
     public func installSizes() -> [Int: Int64] {
         manifests().compactMapValues { $0["SizeOnDisk"]?.int.map(Int64.init) }.filter { $0.value > 0 }

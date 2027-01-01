@@ -92,6 +92,12 @@ final class EngineStore {
     /// Игра, ради которой уменьшен экран, и когда. Увеличение включаем только ей: остальные рисуют в полном размере.
     @ObservationIgnored private(set) var shrunk: (game: Int, since: Date)?
     @ObservationIgnored private var isRestoringScreen = false
+    /// Steam удаляет игру, а после него уберём остатки.
+    @ObservationIgnored private(set) var pendingRemoval: PendingRemoval?
+    @ObservationIgnored private var isSweeping = false
+    /// Игру только что убрали начисто: её настройки в Basalt тоже пора забыть.
+    private(set) var cleaned: Int?
+    private var removalFile: URL { home.root.appending(path: "removal.json") }
     /// Игры, которые на уменьшенном экране всё равно рисовали в полном размере. Увеличивать их незачем: это только отнимает кадры.
     private(set) var stubborn: Set<Int> = []
     /// Игры, которым в прошлый раз режим окна выбрал человек: когда он вернёт «Как решит игра», его надо один раз отменить.
@@ -169,6 +175,7 @@ final class EngineStore {
         advisor = Advisor(file: home.root.appending(path: "advice.json"))
         func saved(_ name: String) -> Set<Int> { (try? Data(contentsOf: home.root.appending(path: name))).flatMap { try? JSONDecoder().decode(Set<Int>.self, from: $0) } ?? [] }
         (stubborn, windowed) = (saved("stubborn.json"), saved("windowed.json"))
+        pendingRemoval = (try? Data(contentsOf: home.root.appending(path: "removal.json"))).flatMap { try? JSONDecoder().decode(PendingRemoval.self, from: $0) }
         // Basalt закрыли посреди загрузки: предложим продолжить.
         if phase == .missing, let left = installer.unfinished, left.received < left.total { phase = .paused(left) }
         wanted = (try? String(contentsOf: wantedFile, encoding: .utf8)).flatMap { Int($0) }
@@ -233,6 +240,7 @@ final class EngineStore {
         if let unity { unityGames = unity }
         if let settings { (lightensSteam, self.control.hidesOverlay) = (settings.lightensSteam, !settings.showsOverlay) }
         update(status: status, installs: manifests, folders: names, sizes: weights)
+        sweepLeftovers()
         if let folder = status.runningFolder {
             let shown = await Task.detached(priority: .utility) { control.framesShown(in: folder) }.value
             watch(frames: shown?.frames, isInFront: shown != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == shown?.pid)
@@ -834,11 +842,58 @@ final class EngineStore {
         }
     }
 
-    func uninstall(_ game: Game) {
+    /// Что Basalt уберёт за игрой. Смотрим до удаления: потом её папок уже не узнать.
+    func findLeftovers(_ game: Game) async -> GameLeftovers? {
+        guard let folder = folders[game.id] else { return nil }
+        let home = home, id = game.id, name = game.name
+        return await Task.detached(priority: .userInitiated) { GameLeftovers(id: id, name: name, folder: folder, home: home) }.value
+    }
+
+    private func keep(_ removal: PendingRemoval?) {
+        pendingRemoval = removal
+        if let removal, let data = try? JSONEncoder().encode(removal) { try? data.write(to: removalFile, options: .atomic) } else { try? FileManager.default.removeItem(at: removalFile) }
+    }
+
+    /// Steam удалил игру: убираем остатки. Сохранения трогаем, только если об этом просили при этом самом удалении.
+    private func sweepLeftovers(_ now: Date = Date()) {
+        guard var removal = pendingRemoval, !isSweeping else { return }
+        let left = removal.leftovers, home = home
+        if removal.isExpired(now) { return keep(nil) }
+        guard steam.runningFolder != left.folder.lowercased(), left.isGone(home) else { return }
+        isSweeping = true
+        let others = Set(folders.filter { $0.key != left.id }.values), isClean = removal.isClean, before = removal.lastSize
+        Task {
+            defer { isSweeping = false }
+            let size = await Task.detached(priority: .utility) { left.remainingSize(home) }.value
+            guard before == size else {
+                removal.lastSize = size
+                return keep(removal)
+            }
+            keep(nil)
+            do {
+                let trashed = try await left.sweep(home, isClean: isClean, others: others)
+                Journal.shared.note("удаление", "\(left.id): остатки убраны, начисто: \(isClean), в Корзине: \(trashed != nil)")
+                if isClean {
+                    stubborn.remove(left.id)
+                    windowed.remove(left.id)
+                    try? JSONEncoder().encode(stubborn).write(to: stubbornFile, options: .atomic)
+                    try? JSONEncoder().encode(windowed).write(to: windowedFile, options: .atomic)
+                    advisor.forget(left.id)
+                    cleaned = left.id
+                }
+            } catch {
+                Journal.shared.fail("удаление", "остатки не убрались", error)
+                if isClean { Problems.shared.show(tr("Сохранения остались на месте"), tr("Игра удалена, но её сохранения и настройки убрать не получилось.")) }
+            }
+        }
+    }
+
+    func uninstall(_ game: Game, leftovers: GameLeftovers? = nil, isClean: Bool = false) {
         guard phase == .ready, steam.runningFolder == nil || steam.runningFolder != name(game.id) else { return }
         (removing, removalAsked) = (game.id, Date())
         whenReady { [self] in
             if let perform { return perform(.uninstall(game.id)) }
+            keep(leftovers.map { PendingRemoval(leftovers: $0, isClean: isClean, asked: Date()) })
             control.uninstall(game.id, isRunning: steam.isRunning)
             // Вопрос Steam мог открыться за окном Basalt.
             Task {

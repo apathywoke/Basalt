@@ -207,6 +207,7 @@ struct RootView: View {
         }
         .onChange(of: preferences.checksUpdates) { _, isOn in Updates.shared.setChecks(isOn) }
         .onChange(of: engine.isPlaying) { _, _ in hideWhilePlaying() }
+        .onChange(of: engine.cleaned) { _, game in if let game { preferences.forget(game) } }
         .onChange(of: preferences.notifiesDownloads) { _, isOn in notices.isOn = isOn }
         .onChange(of: Diagnostics.level(preferences.values)) { _, level in Diagnostics.shared.set(level) }
         .onChange(of: preferences.keepsJournal) { _, isOn in
