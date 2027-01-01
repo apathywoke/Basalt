@@ -2564,5 +2564,29 @@ Verstanden
 Вернуть как было
 Undo
 Rückgängig machen
+
+Как открывать
+How to open
+Öffnen als
+
+Как решит игра
+Let the game decide
+Das Spiel entscheidet
+
+Весь экран
+Full screen
+Vollbild
+
+Окно во весь экран
+Borderless window
+Randloses Fenster
+
+Размер или окно уже заданы в параметрах запуска, они важнее.
+The size or window is already set in the launch options. They come first.
+Größe oder Fenster stehen schon in den Startoptionen. Diese gehen vor.
+
+«Баланс» и «Быстро» работают только на весь экран.
+“Balanced” and “Speed” only work in full screen.
+„Ausgewogen“ und „Tempo“ wirken nur im Vollbild.
 """#
 }

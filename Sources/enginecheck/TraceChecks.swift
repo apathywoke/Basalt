@@ -37,9 +37,17 @@ func checkTrace(_ check: (String, Bool) -> Void) {
     check("не успевает процессор: картинка не поможет, молчим", advice(play(even, graphics: 97, thread: 98)) == nil)
     check("плавная игра без советов", advice(play(Array(repeating: 59, count: 10), graphics: 97)) == nil)
     check("кадры скачут: предел 30", advice(play(jumpy, thread: 98)) == .steady && advice(play(jumpy, thread: 98), limit: false) == nil)
+    check("меню быстрее уровня: это не скачки", advice(play([38, 35, 39, 37, 39, 58, 56, 57, 39, 38], thread: 98)) == nil)
     check("30 игра не держит: предел не советуем", advice(play([18, 20, 45, 19, 50, 48, 17, 46, 49, 20], thread: 98)) == nil)
     check("перегрев важнее всего", advice(play(even, graphics: 97, heat: 2)) == .cooler && advice(play(even, heat: 2, limit: 30)) == nil)
     check("не хватило памяти", advice(play(even, graphics: 97, swapStep: 100)) == .memory)
+    // Как в The Forest 01.01.2027: сначала хватало, потом игра разом заняла почти всё.
+    func grows(to memory: Int, swap: Int, installed: Int) -> PlayFacts? {
+        PlayFacts(FrameTrace(text: (0..<12).map { "\(40 + $0 * 10)\t\($0 < 6 ? 420 : 360)\t10000\t40\t215\t53\t42\t\($0 < 6 ? 3400 : memory)\t\($0 < 6 ? 2500 : swap)\t2\t0\t0\t75" }.joined(separator: "\n")), installed: installed)
+    }
+    check("память кончилась разом", advice(grows(to: 5400, swap: 4500, installed: 8192)) == .memory)
+    check("на Mac с большой памятью та же игра её не просит", advice(grows(to: 5400, swap: 4500, installed: 24576)) == nil)
+    check("игра большая, но подкачка не росла: молчим", advice(grows(to: 5400, swap: 2600, installed: 8192)) == nil)
     check("игра держит выбранный предел: молчим", advice(play(Array(repeating: 30, count: 10), graphics: 97, limit: 30)) == nil)
     check("короткая игра ничего не доказывает", play([30, 30, 30]) == nil)
     let was = play(even, graphics: 97)!

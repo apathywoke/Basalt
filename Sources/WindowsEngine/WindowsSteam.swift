@@ -39,11 +39,12 @@ public struct WindowsSteam: Sendable {
                 if let date = Self.started(pid) { opened = min(opened ?? date, date) }
             }
             if Self.isHelper(command) { continue }
-            if let range = lower.range(of: "\\steamapps\\common\\") {
-                status.runningFolder = lower[range.upperBound...].split(separator: "\\").first.map(String.init)
+            if lower.contains("\\steamapps\\common\\") {
+                if let folder = Self.game(running: lower) { status.runningFolder = folder }
             } else if status.runningFolder == nil, Self.isRelative(lower) {
                 // Своё окно запуска игры открывает её без полного пути. Тогда смотрим, в какой папке она работает.
-                status.runningFolder = Self.gameFolder(in: Self.currentFolder(of: pid))
+                let folder = Self.gameFolder(in: Self.currentFolder(of: pid))
+                if folder != Self.sharedFolder { status.runningFolder = folder }
             }
         }
         status.opened = opened
@@ -94,6 +95,15 @@ public struct WindowsSteam: Sendable {
     static func isRelative(_ command: String) -> Bool {
         guard let end = command.range(of: ".exe") else { return false }
         return !command[..<end.lowerBound].contains(":\\") && !command.hasPrefix("/") && !command.hasPrefix("-")
+    }
+
+    /// Отсюда Steam перед первым запуском игры ставит Visual C++ и DirectX. Это не игра.
+    static let sharedFolder = "steamworks shared"
+
+    /// Папка игры, которую открывает команда маленькими буквами. `nil`: это не игра.
+    static func game(running command: String) -> String? {
+        guard let range = command.range(of: "\\steamapps\\common\\"), let folder = command[range.upperBound...].split(separator: "\\").first.map(String.init) else { return nil }
+        return folder == sharedFolder ? nil : folder
     }
 
     static func gameFolder(in path: String?) -> String? {

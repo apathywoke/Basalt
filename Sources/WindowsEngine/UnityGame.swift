@@ -3,6 +3,14 @@ import Foundation
 /// Размер картинки в играх на Unity. Unity сама растягивает уменьшенную картинку на весь экран, а размер берёт
 /// из реестра Windows: HKCU\Software\<разработчик>\<игра>.
 public struct UnityGame: Sendable {
+    /// Сделана ли игра на Unity. У версий примерно до 2015 года `app.info` ещё не было, но рядом с игрой лежит `<игра>_Data` с данными.
+    public static func isUnity(_ folder: URL) -> Bool {
+        let files = FileManager.default
+        return ((try? files.contentsOfDirectory(atPath: folder.path)) ?? []).contains { name in
+            name.hasSuffix("_Data") && ["app.info", "globalgamemanagers", "mainData"].contains { files.fileExists(atPath: folder.appending(path: "\(name)/\($0)").path) }
+        }
+    }
+
     let company: String, product: String
 
     /// Unity узнаём по файлу `<игра>_Data/app.info`: в нём две строки, разработчик и название.

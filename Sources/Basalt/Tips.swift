@@ -67,10 +67,10 @@ final class Tips {
     private static func common(_ kind: GameKind?) -> [Tip] {
         let (width, height) = GameOptions.smallerSize
         return switch kind {
-        case .unity: [Tip(arguments: "-screen-fullscreen 0", title: tr("В окне")), Tip(arguments: "-screen-width \(width) -screen-height \(height)", title: tr("Картинка поменьше, кадров больше"))]
-        case .source: [Tip(arguments: "-novid", title: tr("Без заставки")), Tip(arguments: "-windowed", title: tr("В окне")), Tip(arguments: "-w \(width) -h \(height)", title: tr("Картинка поменьше, кадров больше"))]
-        case .goldSource: [Tip(arguments: "-novid", title: tr("Без заставки")), Tip(arguments: "-windowed", title: tr("В окне")), Tip(arguments: "-w \(width) -h \(height)", title: tr("Картинка поменьше, кадров больше"))]
-        case .unreal: [Tip(arguments: "-dx11", title: tr("Через DirectX 11")), Tip(arguments: "-windowed", title: tr("В окне")), Tip(arguments: "-ResX=\(width) -ResY=\(height)", title: tr("Картинка поменьше, кадров больше"))]
+        case .unity, .oldUnity: []
+        case .source: [Tip(arguments: "-novid", title: tr("Без заставки")), Tip(arguments: "-w \(width) -h \(height)", title: tr("Картинка поменьше, кадров больше"))]
+        case .goldSource: [Tip(arguments: "-novid", title: tr("Без заставки")), Tip(arguments: "-w \(width) -h \(height)", title: tr("Картинка поменьше, кадров больше"))]
+        case .unreal: [Tip(arguments: "-dx11", title: tr("Через DirectX 11")), Tip(arguments: "-ResX=\(width) -ResY=\(height)", title: tr("Картинка поменьше, кадров больше"))]
         case nil: []
         }
     }

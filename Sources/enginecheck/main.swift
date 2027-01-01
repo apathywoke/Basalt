@@ -21,6 +21,7 @@ switch arguments.first {
 case "unit":
     checkValveSignature(check)
     checkTrace(check)
+    try checkWindowModes(check)
     check("параметры запуска делятся как в Windows", LaunchArguments.split(#"-windowed  +map "my map" %command% -w 1280"#) == ["-windowed", "+map", "my map", "-w", "1280"] && LaunchArguments.split("  ").isEmpty)
     let tipped = LaunchArguments.toggle("-w 1280 -h 832", in: "-novid")
     check("подсказка включается и убирается, не трогая своё", tipped == "-novid -w 1280 -h 832" && LaunchArguments.contains("-w 1280 -h 832", in: tipped) && LaunchArguments.toggle("-w 1280 -h 832", in: tipped) == "-novid" && LaunchArguments.toggle("-novid", in: #"-novid +map "my map""#) == #"+map "my map""#)
@@ -338,6 +339,19 @@ case "screen":
     let list = Array(arguments), steam = WindowsSteam(home: EngineHome(root: URL(filePath: list[1]))), width = Int(list[2])!, height = Int(list[3])!
     let done = await steam.setScreen(width > 0 ? (width, height) : nil)
     print(done ? "готово" : "не вышло", "уменьшен: \(steam.hasSmallScreen)")
+case "advice":
+    // enginecheck advice <запись .trace>...: что Basalt посоветовал бы после такой игры
+    for file in arguments.dropFirst() {
+        let facts = PlayFacts(FrameTrace(text: (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""))
+        print(URL(filePath: file).lastPathComponent, facts.map { "FPS \($0.low)–\($0.middle)–\($0.high), совет: \($0.advice(canShrink: true, canLimit: true)?.rawValue ?? "нет")" } ?? "игра короткая")
+    }
+case "kinds":
+    // enginecheck kinds: на каком движке каждая установленная игра и как её можно открывать
+    let home = EngineHome()
+    for (id, name) in Steam(root: home.steam, drive: home.drive).installFolders().sorted(by: { $0.value < $1.value }) {
+        let kind = GameKind(folder: home.gameFolder(name))
+        print(id, name, kind?.rawValue ?? "движок незнаком", kind?.windowModes.map(\.rawValue) ?? [])
+    }
 case "close-window":
     WindowsSteam(home: EngineHome()).closeWindow()
     try await Task.sleep(for: .milliseconds(300))

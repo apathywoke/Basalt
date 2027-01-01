@@ -111,6 +111,18 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         sharper.launchArguments[game.id] = "-screen-width 1280"
         check("размер, который задал человек, не трогаем", engine.smallerMode(game, sharper) == nil && engine.options(store.games, sharper)["INSIDE"]?.contains("fx=") == false)
         sharper.launchArguments = [:]
+        check("игре не показываем разрешений больше её экрана", engine.options(store.games, sharper)["INSIDE"]?.contains("max=1024x666") == true)
+        sharper.windowModes[game.id] = .window
+        check("в окне экран не уменьшаем", engine.smallerMode(game, sharper) == nil)
+        sharper.windowModes[game.id] = .full
+        check("на весь экран уменьшаем", engine.smallerMode(game, sharper) != nil && (try? JSONEncoder().encode(sharper)).flatMap(Settings.decode)?.windowModes == [game.id: .full])
+        sharper.windowModes = [:]
+        let small = FrameTrace(text: "size\t1710\t1112\n"), huge = FrameTrace(text: "size\t2285\t1486\n")
+        engine.noteStubborn(game.id, small, mode: "fx=1.3366"); engine.noteStubborn(game.id, huge, mode: "hud")
+        check("послушную игру не трогаем", engine.canShrink(game, sharper) && engine.stubborn.isEmpty)
+        engine.noteStubborn(game.id, huge, mode: "fx=1.3366 hud")
+        check("непослушную запоминаем и больше не увеличиваем", !engine.canShrink(game, sharper) && engine.smallerMode(game, sharper) == nil && engine.options(store.games, sharper)["INSIDE"]?.contains("fx=") == false)
+        engine.preview(stubborn: [])
         engine.preview(unity: [])
         check("играм на DirectX 9 экран не уменьшаем", engine.smallerMode(game, sharper) == nil)
         engine.requiredDirectX = { _ in 11 }

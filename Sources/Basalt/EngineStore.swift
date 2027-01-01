@@ -92,6 +92,12 @@ final class EngineStore {
     /// Игра, ради которой уменьшен экран, и когда. Увеличение включаем только ей: остальные рисуют в полном размере.
     @ObservationIgnored private(set) var shrunk: (game: Int, since: Date)?
     @ObservationIgnored private var isRestoringScreen = false
+    /// Игры, которые на уменьшенном экране всё равно рисовали в полном размере. Увеличивать их незачем: это только отнимает кадры.
+    private(set) var stubborn: Set<Int> = []
+    /// Игры, которым в прошлый раз режим окна выбрал человек: когда он вернёт «Как решит игра», его надо один раз отменить.
+    @ObservationIgnored private var windowed: Set<Int> = []
+    private var stubbornFile: URL { home.root.appending(path: "stubborn.json") }
+    private var windowedFile: URL { home.root.appending(path: "windowed.json") }
     /// Закрывать окно Steam, когда игра началась.
     private var lightensSteam = true
     /// Игра, которую отправили в Steam, и её состояние в тот момент.
@@ -161,6 +167,8 @@ final class EngineStore {
         keepsGames = home.keepsGames
         history = PlayHistory(file: home.root.appending(path: "played.json"))
         advisor = Advisor(file: home.root.appending(path: "advice.json"))
+        func saved(_ name: String) -> Set<Int> { (try? Data(contentsOf: home.root.appending(path: name))).flatMap { try? JSONDecoder().decode(Set<Int>.self, from: $0) } ?? [] }
+        (stubborn, windowed) = (saved("stubborn.json"), saved("windowed.json"))
         // Basalt закрыли посреди загрузки: предложим продолжить.
         if phase == .missing, let left = installer.unfinished, left.received < left.total { phase = .paused(left) }
         wanted = (try? String(contentsOf: wantedFile, encoding: .utf8)).flatMap { Int($0) }
@@ -216,7 +224,7 @@ final class EngineStore {
         checkDirectX12()
         let (status, manifests, names, weights, unity) = await Task.detached(priority: .utility) {
             let names = library.installFolders()
-            let unity = names == known ? nil : Set(names.filter { UnityGame(folder: home.gameFolder($0.value)) != nil }.keys)
+            let unity = names == known ? nil : Set(names.filter { UnityGame.isUnity(home.gameFolder($0.value)) }.keys)
             return (control.status(), library.installs(), names, library.installSizes(), unity)
         }.value
         // Проверки идут внахлёст: опоздавшая не должна вернуть вчерашний день.
@@ -248,6 +256,31 @@ final class EngineStore {
         }
     }
 
+    /// Картинка вышла больше экрана: игра не послушалась, а мы увеличили и так полный размер.
+    func noteStubborn(_ id: Int, _ trace: FrameTrace, mode: String) {
+        guard mode.contains("fx="), let width = trace.picture?.split(separator: "×").first.flatMap({ Double($0) }), width > screenSize().width * 1.05, stubborn.insert(id).inserted else { return }
+        Journal.shared.warn("движок", "\(id): рисует в полном размере, увеличение больше не включаем")
+        try? JSONEncoder().encode(stubborn).write(to: stubbornFile, options: .atomic)
+    }
+
+    /// Ключи для режима окна, который выбрал человек.
+    func windowArguments(_ game: Game, _ settings: Settings) -> [String] {
+        let text = settings.launchArguments[game.id] ?? "", mode = settings.windowModes[game.id] ?? .auto
+        guard let kind = kind(of: game.id), kind.windowModes.contains(mode), !LaunchArguments.setsWindow(text) else { return [] }
+        let screen = smallerMode(game, settings) ?? (Int(screenSize().width), Int(screenSize().height))
+        return kind.arguments(for: mode, screen: screen, window: GameOptions.smallerSize, isReset: windowed.contains(game.id) || needsSize(game, settings))
+    }
+
+    /// Старая Unity помнит прошлое разрешение, а где оно записано, неизвестно: говорим размер уменьшенного экрана прямо при запуске.
+    private func needsSize(_ game: Game, _ settings: Settings) -> Bool { kind(of: game.id) == .oldUnity && smallerMode(game, settings) != nil }
+
+    private func rememberWindow(_ game: Game, _ settings: Settings) {
+        let isChosen = (settings.windowModes[game.id] ?? .auto) != .auto || needsSize(game, settings)
+        guard isChosen != windowed.contains(game.id) else { return }
+        if isChosen { windowed.insert(game.id) } else { windowed.remove(game.id) }
+        try? JSONEncoder().encode(windowed).write(to: windowedFile, options: .atomic)
+    }
+
     func record(_ finished: PlayedSession, settings: Settings? = nil, game: Game? = nil) {
         var session = finished
         session.trace.limit = modes[session.folder]?.split(separator: " ").first { $0.hasPrefix("fps=") }.flatMap { Int($0.dropFirst(4)) }
@@ -255,10 +288,11 @@ final class EngineStore {
         if let note = session.trace.note { Journal.shared.note("игра", "\(number(session.folder)): \(note)") }
         guard let id = folders.first(where: { $0.value.lowercased() == session.folder })?.key else { return }
         Diagnostics.shared.played(id, session, mode: modes[session.folder])
+        noteStubborn(id, session.trace, mode: modes[session.folder] ?? "")
         var note: Advisor.Note?
         if let settings, let game, game.id == id {
             let canLimit = !usesDirectX12(game, settings)
-            note = advisor.note(after: session.trace, of: id, settings: settings, canShrink: canShrink(game, settings) && !(settings.launchArguments[id] ?? "").contains("-screen-"), canLimit: canLimit)
+            note = advisor.note(after: session.trace, of: id, settings: settings, canShrink: canShrink(game, settings) && settings.windowModes[id] != .window && !LaunchArguments.setsWindow(settings.launchArguments[id] ?? ""), canLimit: canLimit)
             if let note { Journal.shared.note("совет", "\(id): \(note.journalText)") }
         }
         history.add(id, seconds: session.seconds, fps: session.fps, slowShare: session.slowShare, note: note, ended: session.ended)
@@ -824,7 +858,8 @@ final class EngineStore {
             if let perform { return perform(.play(game.id)) }
             lightensSteam = settings.lightensSteam
             control.hidesOverlay = !settings.showsOverlay
-            let arguments = LaunchArguments.split(settings.launchArguments[game.id] ?? "")
+            let arguments = windowArguments(game, settings) + LaunchArguments.split(settings.launchArguments[game.id] ?? "")
+            rememberWindow(game, settings)
             let mode = smallerMode(game, settings)
             shrunk = mode.map { _ in (game.id, Date()) }
             let keys = options(games, settings)
@@ -886,13 +921,13 @@ final class EngineStore {
 
     /// Помогут ли игре «Баланс» и «Быстро»: увеличивать умеет только DXMT, то есть DirectX 10 и 11.
     func canShrink(_ game: Game, _ settings: Settings) -> Bool {
-        !usesDirectX12(game, settings) && (unityGames.contains(game.id) || (requiredDirectX(game.id) ?? 0) >= 10)
+        !usesDirectX12(game, settings) && !stubborn.contains(game.id) && (unityGames.contains(game.id) || (requiredDirectX(game.id) ?? 0) >= 10)
     }
 
     /// В каком разрешении рисовать игру, чтобы MetalFX увеличил её до экрана. `nil`: игре это не подходит или человек сам задал размер.
     func smallerMode(_ game: Game, _ settings: Settings) -> (width: Int, height: Int)? {
         let size = settings.speed(of: game.id).size, screen = screenSize()
-        guard size != .full, canShrink(game, settings), !(settings.launchArguments[game.id] ?? "").contains("-screen-") else { return nil }
+        guard size != .full, canShrink(game, settings), settings.windowModes[game.id] != .window, !LaunchArguments.setsWindow(settings.launchArguments[game.id] ?? "") else { return nil }
         // Форма та же, что у экрана: иначе картинка вытянется или останутся полосы.
         let fitting = screenModes().filter { $0.width < screen.width && abs($0.width / $0.height - screen.width / screen.height) < 0.012 }
         let best = fitting.min { abs($0.width / screen.width - size.scale) < abs($1.width / screen.width - size.scale) }
@@ -918,6 +953,7 @@ final class EngineStore {
                 // Движок отбрасывает дробную часть. Чуть больше нужного, чтобы вышло ровно по экрану, а не на пиксель меньше.
                 let screen = screenSize()
                 keys.append(String(format: "fx=%.4f", max(screen.width / Double(mode.width), screen.height / Double(mode.height)) + 0.0001))
+                keys.append("max=\(mode.width)x\(mode.height)")
             }
             if settings.showsFrameCounter { keys.append("hud") }
             if settings.keepsJournal || Diagnostics.level(settings) == .extended { keys.append("trace") }
@@ -952,6 +988,7 @@ final class EngineStore {
     func preview(wanted: Int?) { self.wanted = wanted }
     func endingDone() { ending = nil }
     func preview(unity: Set<Int>) { unityGames = unity }
+    func preview(stubborn: Set<Int>) { self.stubborn = stubborn }
     func preview(shrunk game: Int?) { shrunk = game.map { ($0, Date()) } }
     #endif
 

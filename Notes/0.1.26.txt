@@ -1,0 +1,18 @@
+[en]
+- Fixed: “Balanced” and “Speed” now also work in games that switched themselves back to the full size, such as No, I'm not a Human. Before, such games could even get slower
+- If a game still ignores the smaller size, Basalt notices and stops enlarging it
+- New in the game settings: how to open the game. Full screen, borderless window or window for Unity games, full screen or window for games on Valve engines and Unreal
+- “Balanced” and “Speed” also appear for older Unity games such as INSIDE
+- Advice after you play is more accurate: Basalt now notices when a game took most of the memory, and no longer mistakes a fast menu for a jumpy frame rate
+[ru]
+- Исправлено: «Баланс» и «Быстро» работают и в играх, которые сами возвращали себе полный размер, например в No, I'm not a Human. Раньше такие игры могли даже замедлиться
+- Если игра всё равно не слушается, Basalt это заметит и перестанет её увеличивать
+- Новое в настройках игры: как её открывать. Весь экран, окно во весь экран или в окне для игр на Unity, весь экран или в окне для игр на движках Valve и Unreal
+- «Баланс» и «Быстро» появились и у старых игр на Unity, например у INSIDE
+- Советы после игры стали точнее: Basalt замечает, когда игра заняла почти всю память, и больше не принимает быстрое меню за скачки кадров
+[de]
+- Behoben: „Ausgewogen“ und „Tempo“ wirken jetzt auch in Spielen, die sich selbst auf volle Größe zurückgestellt haben, zum Beispiel No, I'm not a Human. Bisher konnten solche Spiele sogar langsamer werden
+- Hält sich ein Spiel trotzdem nicht an die kleinere Größe, merkt Basalt das und vergrößert es nicht mehr
+- Neu in den Spieleinstellungen: wie das Spiel geöffnet wird. Vollbild, randloses Fenster oder Fenster bei Unity-Spielen, Vollbild oder Fenster bei Spielen mit Valve-Engines und Unreal
+- „Ausgewogen“ und „Tempo“ gibt es jetzt auch bei älteren Unity-Spielen wie INSIDE
+- Die Tipps nach dem Spielen sind genauer: Basalt merkt, wenn ein Spiel fast den ganzen Speicher belegt hat, und hält ein schnelles Menü nicht mehr für eine schwankende Bildrate

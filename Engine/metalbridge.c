@@ -387,6 +387,7 @@ static void force_vulkan(void) {
 
 // Настройки скорости, которые Basalt задал этой игре. Файл BASALT_GAMES: папка игры, табуляция, ключи через пробел:
 //   dx12  вторая копия движка с DirectX 12
+//   max=1280x832  разрешений больше этого игре не показывать
 //   quick 32-битным играм: переходы между Windows- и Mac-частью без системных вызовов (quickcalls.c)
 //   calm  DirectX 9 без отдельного потока отрисовки (см. ниже)
 //   fps=60  предел кадров с ровным ритмом     fx=1.5  чёткое увеличение MetalFX     hud  счётчик кадров     x87  см. fastx87.c
@@ -643,9 +644,63 @@ static uint16_t upcase_key(uint16_t letter) {
 }
 
 // Подменяет в winemac.so вызовы client_surface_create, чтобы узнавать о новых поверхностях, dlsym (см. lowgl.c) и буквы клавиш.
+// «Баланс» и «Быстро»: Basalt показывает игре экран поменьше, но игра с настоящим полноэкранным режимом может попросить разрешение
+// побольше, и система его даст. Для такой игры (ключ max=1280x832) в списке разрешений нет ничего больше этого экрана, а просьба о
+// большем становится просьбой о нём. Обе функции Windows-часть зовёт через таблицу в win32u.so, там их и подменяем.
+static uint32_t most_width, most_height;
+static int (*original_list)(void *, uint32_t, char *, uint32_t);
+static int (*original_change)(void *, char *, void *, uint32_t, void *);
+
+// DEVMODEW: ширина и высота лежат по смещениям 172 и 176, отметки, какие поля заполнены, по 72.
+static int is_beyond(const char *mode) {
+    uint32_t width, height;
+    memcpy(&width, mode + 172, 4), memcpy(&height, mode + 176, 4);
+    return width > most_width || height > most_height;
+}
+static void fit(char *mode) { memcpy(mode + 172, &most_width, 4), memcpy(mode + 176, &most_height, 4); }
+
+static int list_mode(void *device, uint32_t number, char *mode, uint32_t flags) {
+    int found = original_list(device, number, mode, flags);
+    if (found && mode && is_beyond(mode)) fit(mode);
+    return found;
+}
+
+static int change_mode(void *device, char *mode, void *window, uint32_t flags, void *extra) {
+    uint32_t fields = 0;
+    char own[220];
+    if (mode) memcpy(&fields, mode + 72, 4);
+    if (fields & 0x180000 && is_beyond(mode)) {
+        memcpy(own, mode, sizeof(own)), fit(own);
+        if (verbose()) fprintf(stderr, "metalbridge: pid %d bigger mode refused\n", getpid());
+        return original_change(device, own, window, flags, extra);
+    }
+    return original_change(device, mode, window, flags, extra);
+}
+
+static void limit_modes(const struct mach_header *header, intptr_t slide, const char *path) {
+    void *library = most_width ? dlopen(path, RTLD_NOLOAD | RTLD_LAZY) : NULL;
+    original_list = library ? dlsym(library, "NtUserEnumDisplaySettings") : NULL;
+    original_change = library ? dlsym(library, "NtUserChangeDisplaySettings") : NULL;
+    if (!original_list || !original_change) return;
+    const struct load_command *command = (const void *)((const struct mach_header_64 *)header + 1);
+    for (uint32_t i = 0; i < header->ncmds; i++, command = (const void *)((const char *)command + command->cmdsize)) {
+        const struct segment_command_64 *segment = (const void *)command;
+        if (command->cmd != LC_SEGMENT_64 || strncmp(segment->segname, "__DATA", 6)) continue;
+        void **place = (void **)(slide + segment->vmaddr), **end = (void **)(slide + segment->vmaddr + segment->vmsize);
+        for (; place < end; place++) {
+            if (*place != (void *)original_list && *place != (void *)original_change) continue;
+            uintptr_t page = (uintptr_t)place & ~(uintptr_t)(getpagesize() - 1);
+            if (vm_protect(mach_task_self(), page, (vm_size_t)getpagesize(), 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY)) continue;
+            *place = *place == (void *)original_list ? (void *)list_mode : (void *)change_mode;
+            if (verbose()) fprintf(stderr, "metalbridge: pid %d modes limited to %ux%u\n", getpid(), most_width, most_height);
+        }
+    }
+}
+
 static void image_added(const struct mach_header *header, intptr_t slide) {
     Dl_info info;
     if (!dladdr(header, &info) || !info.dli_fname) return;
+    if (strstr(info.dli_fname, "/win32u.so")) return limit_modes(header, slide, info.dli_fname);
     int early = strstr(info.dli_fname, "/x86_64-unix/ntdll.so") != NULL;
     int video = strstr(info.dli_fname, "/winegstreamer.so") != NULL;
     if (!early && !video && !strstr(info.dli_fname, "/winemac.so")) return;
@@ -944,7 +999,10 @@ static void find_game(int count, char **arguments) {
     mkdir(played_file, 0755);
     snprintf(played_file + strlen(played_file), 20, "/%d.txt", getpid());
     char options[600];
-    traces = game_options(arguments[1], options, sizeof(options)) && strstr(options, " trace ");
+    int known = game_options(arguments[1], options, sizeof(options));
+    traces = known && strstr(options, " trace ");
+    const char *most = known ? strstr(options, " max=") : NULL;
+    if (most && sscanf(most, " max=%ux%u", &most_width, &most_height) != 2) most_width = most_height = 0;
 }
 
 static void *replace_method(const char *class_name, const char *name, IMP new) {

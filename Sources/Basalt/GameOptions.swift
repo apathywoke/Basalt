@@ -1,5 +1,17 @@
 import SteamLibrary
 import SwiftUI
+import WindowsEngine
+
+extension WindowMode {
+    @MainActor var title: String {
+        switch self {
+        case .auto: tr("Как решит игра")
+        case .full: tr("Весь экран")
+        case .borderless: tr("Окно во весь экран")
+        case .window: tr("В окне")
+        }
+    }
+}
 
 /// Настройки одной игры. Показываем только то, что на неё действительно действует.
 struct GameOptions: View {
@@ -24,6 +36,7 @@ struct GameOptions: View {
                 VStack(alignment: .leading, spacing: 14) {
                     speed.padding(.top, 6)
                     Divider().padding(.vertical, 6)
+                    windowMode
                     LaunchField(id: game.id)
                     Divider().padding(.vertical, 6)
                     trouble
@@ -46,6 +59,31 @@ struct GameOptions: View {
             }
             .padding(.top, 8)
         }
+    }
+
+    /// Как открывать игру. Только то, что она точно умеет; про GTA и другие игры на своих движках молчим.
+    @ViewBuilder private var windowMode: some View {
+        if let modes = engine.kind(of: game.id)?.windowModes {
+            let chosen = preferences.windowModes[game.id] ?? .auto
+            Field(tr("Как открывать")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Flow(spacing: 8) {
+                        ForEach(modes, id: \.self) { mode in
+                            Chip(title: mode.title, isSelected: chosen == mode) { preferences.windowModes[game.id] = mode == .auto ? nil : mode }
+                        }
+                    }
+                    if let hint = windowHint(chosen) {
+                        Text(hint).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func windowHint(_ mode: WindowMode) -> String? {
+        if LaunchArguments.setsWindow(preferences.launchArguments[game.id] ?? "") { return tr("Размер или окно уже заданы в параметрах запуска, они важнее.") }
+        if mode == .window, canShrink, preferences.values.speed(of: game.id).size != .full { return tr("«Баланс» и «Быстро» работают только на весь экран.") }
+        return nil
     }
 
     /// Обычное для игр разрешение поменьше экрана: такое точно найдётся в списке.

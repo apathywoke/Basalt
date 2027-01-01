@@ -48,15 +48,66 @@ public enum LaunchArguments {
 
 /// На чём сделана игра: от этого зависит, какие параметры она поймёт. Узнаём по файлам рядом с ней.
 public enum GameKind: String, Sendable {
-    case unity, source, goldSource, unreal
+    /// `oldUnity`: до 2017 года, без отдельной `UnityPlayer.dll`. Режимы окна у неё включаются иначе.
+    case unity, oldUnity, source, goldSource, unreal
 
     public init?(folder: URL) {
         let files = FileManager.default, names = Set(((try? files.contentsOfDirectory(atPath: folder.path)) ?? []).map { $0.lowercased() })
         func has(_ path: String) -> Bool { files.fileExists(atPath: folder.appending(path: path).path) }
-        if names.contains("unityplayer.dll") || UnityGame(folder: folder) != nil { self = .unity }
+        if names.contains("unityplayer.dll") { self = .unity }
+        else if UnityGame.isUnity(folder) { self = .oldUnity }
         else if has("bin/engine.dll") || has("bin/win64/engine.dll") { self = .source }
         else if names.contains("hw.dll"), names.contains("sw.dll") { self = .goldSource }
         else if names.contains("engine"), has("Engine/Binaries") { self = .unreal }
         else { return nil }
+    }
+}
+
+/// Как игра занимает экран.
+public enum WindowMode: String, Codable, CaseIterable, Sendable { case auto, full, borderless, window }
+
+extension GameKind {
+    static let allKinds: [GameKind] = [.unity, .oldUnity, .source, .goldSource, .unreal]
+    var isUnity: Bool { self == .unity || self == .oldUnity }
+
+    /// Что эта игра точно понимает. Остального не предлагаем: кнопка, которая ничего не делает, хуже её отсутствия.
+    public var windowModes: [WindowMode] {
+        switch self {
+        case .unity, .oldUnity: [.auto, .full, .borderless, .window]
+        case .source, .goldSource, .unreal: [.auto, .full, .window]
+        }
+    }
+
+    /// `screen`: весь экран, `window`: размер окна. `isReset`: прошлый раз режим выбирал человек, и игра могла его запомнить.
+    public func arguments(for mode: WindowMode, screen: (width: Int, height: Int), window: (width: Int, height: Int), isReset: Bool = false) -> [String] {
+        func sized(_ size: (width: Int, height: Int)) -> [String] {
+            switch self {
+            case .unity, .oldUnity: ["-screen-width", "\(size.width)", "-screen-height", "\(size.height)"]
+            case .source, .goldSource: ["-w", "\(size.width)", "-h", "\(size.height)"]
+            case .unreal: ["-ResX=\(size.width)", "-ResY=\(size.height)"]
+            }
+        }
+        switch (self, mode) {
+        case (_, .auto): return isReset ? (isUnity ? ["-screen-fullscreen", "1"] : [self == .goldSource ? "-full" : "-fullscreen"]) + sized(screen) : []
+        // Размер говорим всегда: игра помнит прошлый, и после окна осталась бы маленькой и на весь экран.
+        case (.unity, .full): return ["-screen-fullscreen", "1"] + sized(screen) + ["-window-mode", "exclusive"]
+        case (.unity, .borderless): return ["-screen-fullscreen", "1"] + sized(screen) + ["-window-mode", "borderless"]
+        case (.oldUnity, .full): return ["-screen-fullscreen", "1"] + sized(screen)
+        case (.oldUnity, .borderless): return ["-popupwindow", "-screen-fullscreen", "0"] + sized(screen)
+        case (.unity, .window), (.oldUnity, .window): return ["-screen-fullscreen", "0"] + sized(window)
+        case (.goldSource, .full): return ["-full"]
+        case (_, .full), (_, .borderless): return ["-fullscreen"]
+        case (_, .window): return ["-windowed"] + sized(window)
+        }
+    }
+}
+
+extension LaunchArguments {
+    /// Человек сам написал про окно или размер: его слово важнее кнопок.
+    public static func setsWindow(_ text: String) -> Bool {
+        split(text).contains { part in
+            let key = part.lowercased()
+            return ["-w", "-h", "-sw", "-full", "-fullscreen", "-window", "-windowed", "-startwindowed", "-popupwindow", "-noborder"].contains(key) || ["-screen-", "-window-mode", "-resx", "-resy"].contains { key.hasPrefix($0) }
+        }
     }
 }
