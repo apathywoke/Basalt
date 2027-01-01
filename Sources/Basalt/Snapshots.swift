@@ -1724,6 +1724,28 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 try? await Task.sleep(for: .milliseconds(400))
                 engine.update(status: signedIn(), installs: [304430: .installed], folders: [304430: "INSIDE"], sizes: [304430: 4_700_000_000])
                 try? await Task.sleep(for: .milliseconds(300))
+                // Вопрос о памяти: настоящие щелчки по его кнопкам.
+                var asked: [pid_t] = []
+                func program(_ id: pid_t) -> OpenProgram { OpenProgram(id: id, name: "App \(id)", path: "/Applications", memory: 900 << 20) }
+                (engine.memoryNow, engine.closeProgram) = ({ MemoryNow(free: 2000 << 20, programs: [program(7), program(8), program(9)]) }, { asked.append($0) })
+                engine.appetites = Appetites([304430: 5467])
+                let quiet = actions.count
+                await click(window, x: 333, y: 462)
+                check("мало памяти: «Играть» сначала спрашивает", engine.tight?.game == windowsGame && engine.launch == nil && actions.count == quiet)
+                try? await Task.sleep(for: .milliseconds(400))
+                await click(window, x: 802, y: 366)
+                check("«Закрыть» просит закрыться именно эту программу", asked == [7] && engine.tight != nil)
+                await click(window, x: 734, y: 571)
+                check("«Отмена» закрывает вопрос о памяти", engine.tight == nil && actions.count == quiet)
+                try? await Task.sleep(for: .milliseconds(400))
+                await click(window, x: 333, y: 462)
+                try? await Task.sleep(for: .milliseconds(400))
+                await click(window, x: 825, y: 571)
+                check("«Играть» в вопросе о памяти запускает игру", engine.tight == nil && engine.launch?.game == windowsGame && actions.last == .play(304430))
+                engine.appetites = Appetites()
+                engine.hideLaunch()
+                engine.update(status: signedIn(), installs: [304430: .installed], folders: [304430: "INSIDE"], sizes: [304430: 4_700_000_000], now: Date() + 95)
+                try? await Task.sleep(for: .milliseconds(600))
                 let before = actions.count
                 await click(window, x: 738, y: 462)
                 check("корзина на странице сначала спрашивает", navigator.removing == windowsGame && actions.count == before)
