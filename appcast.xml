@@ -3,6 +3,31 @@
 <channel>
 <title>Basalt</title>
 <item>
+<title>0.1.30</title>
+<pubDate>Fri, 01 Jan 2027 23:48:42 GMT</pubDate>
+<sparkle:version>130</sparkle:version>
+<sparkle:shortVersionString>0.1.30</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<description sparkle:format="plain-text"><![CDATA[
+[en]
+- Getting started is simpler: one button installs Steam, then you sign in and your games appear
+- Basalt now tells the real download size, about 800 MB including Steam's own updates, and shows how far Steam's update has come
+- Setup files that are no longer needed are removed, which saves 260 MB on new installs
+- Error messages during setup now say what to do next
+[ru]
+- Начать стало проще: одна кнопка ставит Steam, потом вход, и игры появляются
+- Basalt называет настоящий размер загрузки, около 800 МБ вместе с обновлениями самого Steam, и показывает, сколько Steam уже скачал
+- Ненужные после установки файлы удаляются: новая установка занимает на 260 МБ меньше
+- Сообщения об ошибках при установке говорят, что делать дальше
+[de]
+- Der Einstieg ist einfacher: Ein Knopf installiert Steam, dann meldest du dich an und deine Spiele erscheinen
+- Basalt nennt die echte Downloadgröße, etwa 800 MB mit den Updates von Steam selbst, und zeigt, wie weit das Steam-Update ist
+- Nicht mehr benötigte Installationsdateien werden gelöscht, neue Installationen brauchen 260 MB weniger
+- Fehlermeldungen bei der Installation sagen jetzt, was zu tun ist
+]]></description>
+<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.30/Basalt-0.1.30.zip" length="4829068" type="application/octet-stream" sparkle:edSignature="pP6pupjHWYLMwOtSc/AQscER9dbHg7b1VC5XEX3VEPX1CajYX/yC6WA8K9KxkDIApbpempb3QRD+tiYgO6UWCA=="/>
+</item>
+<item>
 <title>0.1.29</title>
 <pubDate>Fri, 01 Jan 2027 22:30:08 GMT</pubDate>
 <sparkle:version>129</sparkle:version>
@@ -105,34 +130,9 @@
 ]]></description>
 <enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.25/Basalt-0.1.25.zip" length="4634212" type="application/octet-stream" sparkle:edSignature="OqiCwf5Q8oiJNpHfAs0/r2FjfrjsGnFv2FI+gyjnqrflJj/1IVXEEtbk49S/P6ttdgSuIodCs70LHhjcHGQNDg=="/>
 </item>
-<item>
-<title>0.1.24</title>
-<pubDate>Fri, 01 Jan 2027 16:42:42 GMT</pubDate>
-<sparkle:version>124</sparkle:version>
-<sparkle:shortVersionString>0.1.24</sparkle:shortVersionString>
-<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-<description sparkle:format="plain-text"><![CDATA[
-[en]
-- Older 32-bit games run faster, many of them with DirectX 9. GTA: San Andreas went from about 35 to 50 FPS on a MacBook Air M2
-- Old games now calculate exactly the way Windows does. Before, small differences could make a game misbehave or freeze
-- Fixed a rare Wine bug that could silently stop part of a game
-- If a game with these changes doesn't start or misbehaves, turn off “Speed up old games” in its settings
-[ru]
-- Старые 32-битные игры работают быстрее, среди них многие с DirectX 9. В GTA: San Andreas на MacBook Air M2 стало 50 FPS вместо 35
-- Старые игры теперь считают точно так же, как на Windows. Раньше из-за мелких расхождений игра могла работать неправильно или зависнуть
-- Исправлена редкая ошибка Wine, из-за которой часть игры могла незаметно остановиться
-- Если игра после этого не запускается или глючит, выключи в её настройках «Ускорение старых игр»
-[de]
-- Ältere 32-Bit-Spiele laufen schneller, darunter viele mit DirectX 9. GTA: San Andreas kommt auf einem MacBook Air M2 auf 50 statt 35 FPS
-- Alte Spiele rechnen jetzt genau wie unter Windows. Bisher konnten kleine Abweichungen zu Fehlern oder zum Einfrieren führen
-- Seltener Wine-Fehler behoben, durch den ein Teil eines Spiels unbemerkt stehen bleiben konnte
-- Startet ein Spiel danach nicht oder macht es Probleme, schalte in seinen Einstellungen „Alte Spiele beschleunigen“ aus
-]]></description>
-<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.24/Basalt-0.1.24.zip" length="4591686" type="application/octet-stream" sparkle:edSignature="dZn7tiL4kYIX23CHC6PHp6zOP7I9n0oIjhJ7Mmm8xXEjYsjuUjuBP26o10uTvESReLVrbzexti7XAyht33vkAQ=="/>
-</item>
 </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 5uTAtr9TxGnkYeGOsu/ZvxUFOIda2eFQlAnzEsYl19qZ82HkPV8By2YHg4OcHVmdM7gS43hNbE0BWIETLIYvDQ==
-length: 13157
+edSignature: /Dq3Yn8XWqrfSDI/fd8HQVpsyXHgea9xIIIFefIvI7BFRUHwrRfb0UCoqY0zvprLbFM6Pqsffnh4B0p1EaWfAg==
+length: 12888
 -->
