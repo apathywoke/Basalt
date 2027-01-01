@@ -28,8 +28,10 @@ fi
 cp build/Basalt.icns "$app/Contents/Resources/Basalt.icns"
 cp tips.json "$app/Contents/Resources/tips.json"
 profile=(); [[ -n "${BASALT_PROFILE:-}" ]] && profile=(-DBASALT_PROFILE Engine/profile.c)
+# Имя библиотеки задаём сами: иначе внутрь попал бы путь папки, где её собирали.
 # Библиотека движка для игр Windows. Лицензии Wine и DXMT (LGPL) приходят вместе с ними при установке.
 clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -Wall -Werror -fvisibility=hidden -dynamiclib -lobjc $profile \
+  -install_name build/Basalt.app/Contents/Resources/libmetalbridge.dylib \
   -o "$app/Contents/Resources/libmetalbridge.dylib" Engine/metalbridge.c Engine/fastx87.c Engine/lowgl.c Engine/quickcalls.c
 codesign --force --sign - "$app/Contents/Resources/libmetalbridge.dylib"
 python3 -I Engine/tests/winlink.py Engine/screen.c "$app/Contents/Resources/screen.exe" -iquote Engine/tests
@@ -88,3 +90,5 @@ if [[ -n "${BASALT_FOLDER:-}" ]]; then
 fi
 codesign --force --sign - "$app"
 echo "Готово: $PWD/$app"
+# Пути того, кто собирал, людям не отдаём. В отладочной сборке они есть всегда.
+if [[ "$config" = release ]] && found="$(grep -rlaF -e "$HOME/" -e /private/tmp/ -e /private/var/folders/ "$app")"; then echo "В программу попали пути этого Mac:"; echo "$found"; exit 1; fi
