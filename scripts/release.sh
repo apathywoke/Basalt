@@ -14,6 +14,8 @@ if [[ -n "${BASALT_KEY_FILE:-}" ]]; then sign+=(--ed-key-file "$BASALT_KEY_FILE"
 
 [[ -f "$notes" ]] || { echo "Напиши новости в $notes"; exit 1; }
 [[ -n "${BASALT_UPDATE_KEY:-}" || -f scripts/update-key.pub ]] || { echo "Нет ключа подписи. Создай его один раз: scripts/make-key.sh"; exit 1; }
+# Измеритель для разработки людям не отдаём.
+unset BASALT_PROFILE
 scripts/build-app.sh
 mkdir -p "$out"; rm -f "$archive"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"

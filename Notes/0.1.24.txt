@@ -1,0 +1,15 @@
+[en]
+- Older 32-bit games run faster, many of them with DirectX 9. GTA: San Andreas went from about 35 to 50 FPS on a MacBook Air M2
+- Old games now calculate exactly the way Windows does. Before, small differences could make a game misbehave or freeze
+- Fixed a rare Wine bug that could silently stop part of a game
+- If a game with these changes doesn't start or misbehaves, turn off “Speed up old games” in its settings
+[ru]
+- Старые 32-битные игры работают быстрее, среди них многие с DirectX 9. В GTA: San Andreas на MacBook Air M2 стало 50 FPS вместо 35
+- Старые игры теперь считают точно так же, как на Windows. Раньше из-за мелких расхождений игра могла работать неправильно или зависнуть
+- Исправлена редкая ошибка Wine, из-за которой часть игры могла незаметно остановиться
+- Если игра после этого не запускается или глючит, выключи в её настройках «Ускорение старых игр»
+[de]
+- Ältere 32-Bit-Spiele laufen schneller, darunter viele mit DirectX 9. GTA: San Andreas kommt auf einem MacBook Air M2 auf 50 statt 35 FPS
+- Alte Spiele rechnen jetzt genau wie unter Windows. Bisher konnten kleine Abweichungen zu Fehlern oder zum Einfrieren führen
+- Seltener Wine-Fehler behoben, durch den ein Teil eines Spiels unbemerkt stehen bleiben konnte
+- Startet ein Spiel danach nicht oder macht es Probleme, schalte in seinen Einstellungen „Alte Spiele beschleunigen“ aus

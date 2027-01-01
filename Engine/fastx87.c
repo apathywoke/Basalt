@@ -6,7 +6,8 @@
 //
 // Что делается: находим код игры, собираем для участков с x87 равноценный код SSE2 и ставим на место начала
 // каждого участка прыжок на него. Остальные байты не меняются. Циклы переводятся целиком.
-// Всё, что не распознано наверняка, остаётся как есть. Точность: double вместо 80 бит, как у 64-битных игр.
+// Всё, что не распознано наверняка, остаётся как есть. Точность: double, как по умолчанию в Windows, или float, если так велел
+// DirectX 9.
 //
 // Код игры в памяти меняется, поэтому для игр с античитом включать нельзя. Кому включать, решает Basalt (файл
 // BASALT_GAMES); BASALT_X87=1 или 0 включает и выключает принудительно. BASALT_X87_LOG=1 печатает итог, BASALT_X87_LIMIT=N ограничивает число замен (для поиска ошибок),
@@ -21,6 +22,11 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+
+#ifdef BASALT_PROFILE
+FILE *profile_list(void);
+void profile_start(void);
+#endif
 
 typedef uint8_t u8;
 typedef uint32_t u32;
@@ -289,6 +295,12 @@ static void x87_pop(int reg) { b1(0xDD), b1(0x5C), b1(0x24), b1(0xF8), op_tmp(0x
 
 enum { ADDSD = 0x58, MULSD = 0x59, SUBSD = 0x5C, DIVSD = 0x5E };
 enum { NEAREST, TRUNCATE, UNKNOWN };
+
+// DirectX 9, если игра не просила иного, велит сопроцессору округлять каждый результат до float, и игры проверяли именно с таким
+// счётом. Более точный им вредит: 1 - x*x вместо нуля даёт крошечный минус, корень из него не число, и цикл, который ждёт
+// равенства, не кончается никогда. Результат в double, округлённый ещё раз до float, совпадает с настоящим бит в бит.
+static int single;
+static void narrow(int reg) { if (single) op_reg(0xF2, 0x5A, reg, reg), op_reg(0xF3, 0x5A, reg, reg); }
 enum { NEED_IMPORT = -2 };
 
 struct state {
@@ -355,10 +367,10 @@ static int arithmetic(struct state *s, int action, int src, int spare) {
     OWN(a, 0);
     if (same) src = a;
     switch (action) {
-    case 0: op_reg(0xF2, ADDSD, a, src); return 1;
-    case 1: op_reg(0xF2, MULSD, a, src); return 1;
-    case 4: op_reg(0xF2, SUBSD, a, src); return 1;
-    case 6: op_reg(0xF2, DIVSD, a, src); return 1;
+    case 0: op_reg(0xF2, ADDSD, a, src), narrow(a); return 1;
+    case 1: op_reg(0xF2, MULSD, a, src), narrow(a); return 1;
+    case 4: op_reg(0xF2, SUBSD, a, src), narrow(a); return 1;
+    case 6: op_reg(0xF2, DIVSD, a, src), narrow(a); return 1;
     }
     // Обратные вычитание и деление: src - st0, src / st0.
     int t = src;
@@ -368,7 +380,7 @@ static int arithmetic(struct state *s, int action, int src, int spare) {
         op_reg(0, 0x28, t, src);
     }
     op_reg(0xF2, action == 5 ? SUBSD : DIVSD, t, a);
-    op_reg(0, 0x28, a, t);
+    op_reg(0, 0x28, a, t), narrow(a);
     if (!spare) s->used &= ~(1 << t);
     return 1;
 }
@@ -481,6 +493,7 @@ static int translate_one(struct state *s, const struct insn *i, int index, const
             op_reg(0, 0x28, t, b), op_reg(0xF2, reg == 4 ? SUBSD : DIVSD, t, a), op_reg(0, 0x28, a, t);
             s->used &= ~(1 << t);
         }
+        narrow(a);
         if (op == 0xDE) pop(s);
         return 1;
     }
@@ -578,7 +591,7 @@ static int translate_one(struct state *s, const struct insn *i, int index, const
     if (m == 0xFA) {
         NEED(1);
         OWN(a, 0);
-        op_reg(0xF2, 0x51, a, a);
+        op_reg(0xF2, 0x51, a, a), narrow(a);
         return 1;
     }
     if (m == 0xF0 || m == 0xFC || m == 0xFE || m == 0xFF) {                           // f2xm1, frndint, fsin, fcos
@@ -973,11 +986,53 @@ static void apply(protect_fn protect, struct module *m, u32 first) {
     }
 }
 
-static void run(void) {
+// Считает ли игра с точностью float: смотрим управляющее слово сопроцессора у каждого её потока.
+static int counts_in_single(void) {
+    thread_act_array_t threads;
+    mach_msg_type_number_t count;
+    int found = 0;
+    uint16_t own;
+    __asm__ volatile("fnstcw %0" : "=m"(own));
+    if (!(own & 0x300)) return 1;
+    if (task_threads(mach_task_self(), &threads, &count)) return 0;
+    for (u32 i = 0; i < count; i++) {
+        x86_float_state64_t state;
+        mach_msg_type_number_t size = x86_FLOAT_STATE64_COUNT;
+        if (!thread_get_state(threads[i], x86_FLOAT_STATE64, (thread_state_t)&state, &size)) {
+            uint16_t word;
+            memcpy(&word, &state.__fpu_fcw, 2);
+            if (getenv("BASALT_X87_LOG")) fprintf(stderr, "fastx87: поток %u, управляющее слово %#x\n", i, word);
+            if (word && !(word & 0x300)) found = 1;
+        }
+        mach_port_deallocate(mach_task_self(), threads[i]);
+    }
+    vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(*threads));
+    return found;
+}
+
+// Игра рисует через wined3d, то есть через DirectX 9 или старше.
+static int draws_with_wined3d(query_fn query) {
+    mach_vm_address_t at = 0x10000;
+    for (mach_vm_size_t size = 0; at < 0xFFFF0000u; at += size) {
+        vm_region_basic_info_data_64_t info;
+        mach_msg_type_number_t n = VM_REGION_BASIC_INFO_COUNT_64;
+        mach_port_t object;
+        char path[600];
+        if (mach_vm_region(mach_task_self(), &at, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &n, &object)) break;
+        if (at < 0xFFFF0000u && info.protection & VM_PROT_READ && !(at & 0xFFFF) && !memcmp((void *)at, "MZ", 2) && module_path(query, (u32)at, path, sizeof(path)) && strcasestr(path, "\\wined3d.dll")) return 1;
+    }
+    return 0;
+}
+
+enum { AT_SURFACE, AT_FRAME };
+static int finished;
+
+static void run(int moment) {
     query_fn query = (query_fn)dlsym(RTLD_DEFAULT, "NtQueryVirtualMemory");
     protect_fn protect = (protect_fn)dlsym(RTLD_DEFAULT, "NtProtectVirtualMemory");
     allocate_fn allocate = (allocate_fn)dlsym(RTLD_DEFAULT, "NtAllocateVirtualMemory");
     if (!query || !protect || !allocate) return;
+    finished = 1;
     uint64_t started = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     verbose = getenv("BASALT_X87_LOG") && atoi(getenv("BASALT_X87_LOG")) > 1;
     int log = getenv("BASALT_X87_LOG") != NULL, limit = getenv("BASALT_X87_LIMIT") ? atoi(getenv("BASALT_X87_LIMIT")) : 0x7FFFFFFF;
@@ -992,6 +1047,20 @@ static void run(void) {
     const char *forced = getenv("BASALT_X87");
     if (!(forced && *forced ? *forced == '1' : enabled_for_game(path))) return;
 
+#ifdef BASALT_PROFILE
+    FILE *list = profile_list();
+#endif
+    // Первые поверхности wined3d создаёт для пробы, ещё до устройства, и точность тогда не та, с какой пойдёт игра. Поверхность самого
+    // устройства создаёт уже другой поток, а игра в это время стоит и ждёт. Если потока отрисовки нет (ключ calm), хватит первого кадра.
+    static pthread_t first;
+    single = counts_in_single();
+    if (!first) first = pthread_self();
+    if (!single && moment == AT_SURFACE && pthread_equal(first, pthread_self()) && draws_with_wined3d(query)) {
+        if (log) fprintf(stderr, "fastx87: жду устройство\n");
+        finished = 0;
+        return;
+    }
+    if (log) fprintf(stderr, "fastx87: точность %s\n", single ? "float" : "double");
     mach_vm_address_t at = 0x10000;
     while (at < 0xFFFF0000u) {
         mach_vm_size_t size = 0;
@@ -1001,6 +1070,10 @@ static void run(void) {
         if (mach_vm_region(mach_task_self(), &at, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &n, &object) || at >= 0xFFFF0000u) break;
         struct module m;
         u32 base = (u32)at;
+#ifdef BASALT_PROFILE
+        if (list && info.protection & VM_PROT_READ && !(base & 0xFFFF) && !memcmp((void *)at, "MZ", 2) && module_path(query, base, path, sizeof(path)))
+            fprintf(list, "module %x %x %s\n", base, *(const u32 *)((const u8 *)at + *(const u32 *)((const u8 *)at + 0x3C) + 0x50), path);
+#endif
         if (info.protection & VM_PROT_READ && size >= 0x1000 && !(base & 0xFFFF) && !memcmp((void *)at, "MZ", 2) && module_path(query, base, path, sizeof(path)) && is_game_module(path) && open_module(&m, base)) {
             u32 code = 0, first = patch_count, before = total_before, after = total_after;
             for (int c = 0; c < m.sections; c++) code += m.code[c].end - m.code[c].start;
@@ -1023,11 +1096,27 @@ static void run(void) {
         }
         at += size;
     }
+#ifdef BASALT_PROFILE
+    for (u32 k = 0; list && k < patch_count; k++) fprintf(list, "patch %x %x\n", patches[k].at, patches[k].to);
+    if (list) fclose(list), profile_start();
+#endif
     if (log) fprintf(stderr, "fastx87: готово за %.0f мс\n", (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - started) / 1e6);
 }
 
-// Зовётся, когда игра создаёт свою первую поверхность для графики: её код уже распакован и загружен.
-void fast_x87(void) {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
-    pthread_once(&once, run);
+// Зовётся, когда игра создаёт поверхность для графики: её код уже распакован и загружен.
+static pthread_mutex_t turn = PTHREAD_MUTEX_INITIALIZER;
+static pthread_t waiting;
+static void once(int moment) {
+    if (finished) return;
+    pthread_mutex_lock(&turn);
+    if (!finished) run(moment);
+    if (!finished) waiting = pthread_self();
+    pthread_mutex_unlock(&turn);
 }
+void fast_x87(void) { once(AT_SURFACE); }
+
+// DirectX 10 и 11 точность не меняют, ждать нечего.
+void fast_x87_metal(void) { once(AT_FRAME); }
+
+// Кадр показывает сам игровой поток: своего кода он в этот миг не выполняет, и менять его можно.
+void fast_x87_frame(void) { if (!finished && waiting && pthread_equal(waiting, pthread_self())) once(AT_FRAME); }

@@ -39,6 +39,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
+#include <sys/ucontext.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -66,7 +67,11 @@ struct functions {
 };
 
 void fast_x87(void);                            // fastx87.c
+void fast_x87_frame(void);
+void fast_x87_metal(void);
 void *low_gl_symbol(void *library, const char *name);  // lowgl.c
+int quick_calls(void);                                 // quickcalls.c
+extern int quick_calls_on;
 
 #define SEND(type, ...) ((type (*)(id, SEL, ##__VA_ARGS__))objc_msgSend)
 
@@ -127,7 +132,7 @@ static void *create_metal_device(void) {
 static void release_metal_device(void *device) { if (device) SEND(void)((id)device, sel_registerName("release")); }
 
 static void *create_metal_view(void *root, void *device) {
-    fast_x87();
+    fast_x87_metal();
     __block id view = NULL;
     on_main(^{
         id content = content_view(root);
@@ -341,7 +346,15 @@ static void count_frames(void);
 // которую открыла другая, Wine успевает загрузить без него, и 32-битные игры из Steam оставались без своих настроек.
 // Предел падений графики снят: после третьего браузер перешёл бы на обычную отрисовку, а она у Wine чёрная.
 // Частичная перерисовка выключена: изображений у окна несколько, в части из них оставался старый фон, и всё окно мигало.
-static int vulkan_checked;
+static int vulkan_checked, wants_quick;
+
+// Windows-часть Wine загружается чуть позже самой игры, поэтому пробуем на каждом следующем файле, пока не выйдет.
+static void try_quick(void) {
+    int done = quick_calls();
+    if (done < 0) return;
+    wants_quick = 0;
+    if (verbose()) fprintf(stderr, "metalbridge: pid %d quick calls %s\n", getpid(), done ? "on" : "refused");
+}
 static void apply_options(char *parameters, const char *command);
 
 static void force_vulkan(void) {
@@ -374,6 +387,7 @@ static void force_vulkan(void) {
 
 // Настройки скорости, которые Basalt задал этой игре. Файл BASALT_GAMES: папка игры, табуляция, ключи через пробел:
 //   dx12  вторая копия движка с DirectX 12
+//   quick 32-битным играм: переходы между Windows- и Mac-частью без системных вызовов (quickcalls.c)
 //   calm  DirectX 9 без отдельного потока отрисовки (см. ниже)
 //   fps=60  предел кадров с ровным ритмом     fx=1.5  чёткое увеличение MetalFX     hud  счётчик кадров     x87  см. fastx87.c
 // DXMT читает переменные Windows, а их игра получает от Steam, поэтому дописываем прямо в её окружение.
@@ -459,6 +473,7 @@ static char *narrow_parameters(void) {
 static void apply_options(char *parameters, const char *command) {
     char options[600], extra[300] = "", config[200] = "";
     if (!game_options(command, options, sizeof(options))) return;
+    wants_quick = strstr(options, " quick ") && narrow_parameters();
     const char *fps = strstr(options, " fps="), *fx = strstr(options, " fx=");
     double scale = fx ? strtod(fx + 4, NULL) : 0;
     int limit = fps ? atoi(fps + 5) : 0;
@@ -492,6 +507,7 @@ static int early_open(const char *path, int flags, ...) {
     int mode = flags & O_CREAT ? va_arg(list, int) : 0;
     va_end(list);
     if (!vulkan_checked) force_vulkan();
+    if (wants_quick) try_quick();
     return open(path, flags, mode);
 }
 
@@ -545,8 +561,35 @@ static int page_file(int fd, off_t offset, size_t size, const void *data) {
     return own;
 }
 
+// Обработчики сигналов Wine сначала ставят gs для macOS, а в конце возвращают его программе. При быстрых переходах (quickcalls.c)
+// второе не нужно. Первое оставляем: защита от копирования могла его испортить. Различаем по полю Self, оно есть только у TEB.
+static void (*original_base)(uint64_t);
+static void set_base(uint64_t base) { if (!quick_calls_on || *(uint64_t *)(base + 0x30) != base) original_base(base); }
+
+// Поток ставят на паузу (SIGUSR1) ровно тогда, когда он ошибся адресом. macOS готовит вход в обработчик паузы и тут же доставляет
+// ошибку, а Wine видит её в первой команде _sigtramp, считает сбоем внутри обработчика и убивает поток. Такую ошибку пропускаем:
+// пауза кончится, команда выполнится ещё раз, и ошибка придёт уже на своём месте. Бывает и в обычном Wine (1 запуск tests/stress.c
+// из 42), а с быстрыми переходами заметно чаще.
+static void (*fault_handlers[32])(int, siginfo_t *, void *);
+static uint64_t signal_entry;
+
+__attribute__((no_stack_protector)) static void on_fault(int number, siginfo_t *info, void *context) {
+    if (signal_entry && ((ucontext_t *)context)->uc_mcontext->__ss.__rip == signal_entry) return;
+    fault_handlers[number](number, info, context);
+}
+
+static int early_sigaction(int number, const struct sigaction *new, struct sigaction *old) {
+    if (!new || (number != SIGSEGV && number != SIGBUS) || !(new->sa_flags & SA_SIGINFO)) return sigaction(number, new, old);
+    struct sigaction own = *new;
+    signal_entry = (uint64_t)dlsym(RTLD_DEFAULT, "_sigtramp");
+    fault_handlers[number] = new->sa_sigaction;
+    own.sa_sigaction = on_fault;
+    return sigaction(number, &own, old);
+}
+
 static ssize_t early_pread(int fd, void *to, size_t size, off_t offset) {
     if (!vulkan_checked) force_vulkan();
+    if (wants_quick) try_quick();
     ssize_t result = pread(fd, to, size, offset);
     // Мелкие разделы и те, куда программа пишет, не стоят возни.
     if (!shares_pages || size < (4u << 20) || result != (ssize_t)size || (uintptr_t)to % 4096) return result;
@@ -635,6 +678,8 @@ static void image_added(const struct mach_header *header, intptr_t slide) {
                 if (early) {
                     if (!strcmp(name, "_open")) pointers[p] = early_open;
                     if (!strcmp(name, "_pread")) pointers[p] = early_pread;
+                    if (!strcmp(name, "_sigaction")) pointers[p] = early_sigaction;
+                    if (!strcmp(name, "__thread_set_tsd_base")) original_base = pointers[p], pointers[p] = set_base;
                 } else if (video) {
                     if (!strcmp(name, "_g_object_set")) set_properties = pointers[p];
                     if (!strcmp(name, "_gst_element_factory_make")) original_make = pointers[p], pointers[p] = make_element;
@@ -713,6 +758,7 @@ static uint64_t frame_length;                    // в тиках mach, 0: бе�
 
 static void flush_buffer(id self, SEL command) {
     static _Thread_local uint64_t next;
+    fast_x87_frame();
     note_frame();
     original_flush(self, command);
     if (!frame_length) return;

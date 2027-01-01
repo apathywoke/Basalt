@@ -855,7 +855,7 @@ final class EngineStore {
             var keys: [String] = []
             let isTwelve = usesDirectX12(game, settings)
             if isTwelve { keys.append("dx12") }
-            if settings.acceleratesOldMath, !isTwelve, Self.canAccelerate(game), !settings.plainMathGames.contains(game.id) { keys.append("x87") }
+            if settings.acceleratesOldMath, !isTwelve, Self.canAccelerate(game), !settings.plainMathGames.contains(game.id) { keys += ["x87", "quick"] }
             if !isTwelve, settings.calmGames.contains(game.id) { keys.append("calm") }
             // Предел кадров и увеличение делает DXMT, а в режиме DirectX 12 вместо него работает D3DMetal.
             let limit = speed.frameLimit > 0 ? speed.frameLimit : settings.matchesScreen ? screenRate() : 0

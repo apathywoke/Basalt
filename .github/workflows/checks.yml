@@ -46,4 +46,4 @@ jobs:
       - name: Библиотека движка
         run: |
           clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -Wall -Werror -fvisibility=hidden -dynamiclib -lobjc \
-            -o "$RUNNER_TEMP/libmetalbridge.dylib" Engine/metalbridge.c Engine/fastx87.c Engine/lowgl.c
+            -o "$RUNNER_TEMP/libmetalbridge.dylib" Engine/metalbridge.c Engine/fastx87.c Engine/lowgl.c Engine/quickcalls.c

@@ -18,6 +18,11 @@ try "ожидания потоков, 32 бита" sync.c --32
 if clang -arch x86_64 -fobjc-arc -dynamiclib -framework Cocoa -framework Carbon -o $tmp/keys.dylib "$here/keys.m" && python3 "$here/winlink.py" "$here/keys.c" $tmp/keys.exe --32 &&
   WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DYLD_INSERT_LIBRARIES="$tmp/keys.dylib:${BASALT_BRIDGE:-$base/Engine/libmetalbridge.dylib}" "$base/Engine/wine/bin/wine" $tmp/keys.exe > $tmp/out.txt 2>/dev/null
 then echo "OK     WASD при русской раскладке"; else echo "ОШИБКА WASD при русской раскладке: $(grep -a letters $tmp/out.txt | tr -d '\r')"; failed=1; fi
+# Быстрые переходы: обязаны включиться и не потерять ни одного потока.
+quick="$WINEPREFIX/drive_c/steamapps/common/BasaltQuick"; mkdir -p "$quick"; printf 'BasaltQuick\tx87 quick\n' > $tmp/quick.txt; python3 "$here/winlink.py" "$here/stress.c" "$quick/t.exe" --32 2>/dev/null
+good=0; for i in 1 2 3 4 5; do BASALT_BRIDGE_LOG=1 BASALT_GAMES=$tmp/quick.txt WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DYLD_INSERT_LIBRARIES="${BASALT_BRIDGE:-$base/Engine/libmetalbridge.dylib}" "$base/Engine/wine/bin/wine" 'C:\steamapps\common\BasaltQuick\t.exe' > $tmp/out.txt 2> $tmp/err.txt && grep -q "quick calls on" $tmp/err.txt && good=$((good + 1)); done
+rm -f "$quick/t.exe"; rmdir "$quick" 2>/dev/null
+if [[ $good = 5 ]]; then echo "OK     быстрые переходы: $(tr -d '\r' < $tmp/out.txt | tail -1)"; else echo "ОШИБКА быстрые переходы: целых запусков $good из 5"; failed=1; fi
 # Счётчик кадров для итога игры: программа лежит там же, где игры Steam, и число кадров должно совпасть с её собственным.
 game="$WINEPREFIX/drive_c/steamapps/common/BasaltTest"; mkdir -p "$game"; : > $tmp/games.txt
 python3 "$here/winlink.py" "$here/d3d11.c" "$game/t.exe" 2>/dev/null
@@ -36,7 +41,7 @@ for bits in "" --32; do
 done
 # Худший случай: macOS не слушает просьбу DXMT. Предел обязан держать сам мостик.
 sed 's/d3d11.preferredMaxFrameRate=%d;/d3d11.ignoredFrameRate=%d;/' "$here/../metalbridge.c" > $tmp/worst.c
-clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -fvisibility=hidden -dynamiclib -lobjc -o $tmp/worst.dylib $tmp/worst.c "$here/../fastx87.c" "$here/../lowgl.c" && codesign -f -s - $tmp/worst.dylib 2>/dev/null
+clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -fvisibility=hidden -dynamiclib -lobjc -o $tmp/worst.dylib $tmp/worst.c "$here/../fastx87.c" "$here/../lowgl.c" "$here/../quickcalls.c" && codesign -f -s - $tmp/worst.dylib 2>/dev/null
 rm -rf $tmp/Played
 BASALT_GAMES=$tmp/games.txt WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DXMT_LOG_PATH=$tmp DYLD_INSERT_LIBRARIES=$tmp/worst.dylib "$base/Engine/wine/bin/wine" $tmp/launch.exe > /dev/null 2>&1
 shown=$(cat $tmp/Played/*.txt 2>/dev/null | awk -F'\t' '{print int($5 * 1000 / $4 + 0.5)}')
@@ -45,7 +50,8 @@ rm -f "$game/t.exe"; rmdir "$game" "${game:h}" "${game:h:h}" 2>/dev/null
 export BASALT_X87=1
 try "математика D3DX" d3dx.c "--32 -march=pentium4"
 for seed in 101 102 103 104; do
-  ( "$here/x87check.sh" $seed 300 $([[ $((seed % 2)) = 0 ]] && echo -march=pentium3 || echo -march=i586) > $tmp/$seed.txt; echo $? > $tmp/$seed.code ) &
+  # Чётные наборы считают с точностью float, как после создания устройства DirectX 9.
+  ( SINGLE=$([[ $((seed % 2)) = 0 ]] && echo 1) "$here/x87check.sh" $seed 300 $([[ $((seed % 2)) = 0 ]] && echo -march=pentium3 || echo -march=i586) > $tmp/$seed.txt; echo $? > $tmp/$seed.code ) &
 done; wait
 for seed in 101 102 103 104; do [[ $(<$tmp/$seed.code) = 0 ]] && echo "OK     x87, набор $seed: $(grep -a compared $tmp/$seed.txt)" || { echo "ОШИБКА x87, набор $seed"; cat $tmp/$seed.txt; failed=1; }; done
 rm -rf $tmp; exit $failed

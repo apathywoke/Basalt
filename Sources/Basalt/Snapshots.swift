@@ -83,10 +83,10 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         var free = Settings()
         free.matchesScreen = false
         free.frameLimits[game.id] = 30
-        check("кадров не больше, чем у экрана, а тихий режим важнее", engine.options(store.games, Settings()) == ["INSIDE": "x87 fps=60 trace"] && engine.options(store.games, free) == ["INSIDE": "x87 fps=30 trace"])
+        check("кадров не больше, чем у экрана, а тихий режим важнее", engine.options(store.games, Settings()) == ["INSIDE": "x87 quick fps=60 trace"] && engine.options(store.games, free) == ["INSIDE": "x87 quick fps=30 trace"])
         var chosen = Settings()
         chosen.frameLimits[game.id] = 120
-        check("предел игры доходит до движка, другие игры не задеты", engine.options(store.games, chosen) == ["INSIDE": "x87 fps=120 trace"] && chosen.speed(of: -1).frameLimit == 0)
+        check("предел игры доходит до движка, другие игры не задеты", engine.options(store.games, chosen) == ["INSIDE": "x87 quick fps=120 trace"] && chosen.speed(of: -1).frameLimit == 0)
         chosen.speed.frameLimit = 30
         check("предел игры важнее общего", chosen.speed(of: game.id).frameLimit == 120 && chosen.speed(of: -1).frameLimit == 30)
         chosen.gameSpeed[game.id] = SpeedProfile(size: .fast)
@@ -98,10 +98,10 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("подсказка честная", FrameChoice.hint(120, screen: 60, matchesScreen: true).contains("60") && FrameChoice.hint(0, screen: 60, matchesScreen: true).contains("60")
             && FrameChoice.hint(120, screen: 120, matchesScreen: true) != FrameChoice.hint(120, screen: 60, matchesScreen: true) && FrameChoice.hint(0, screen: 60, matchesScreen: false) == tr("Без предела"))
         free.calmGames = [game.id]
-        check("один поток DirectX 9 включается для игры", engine.options(store.games, free) == ["INSIDE": "x87 calm fps=30 trace"] && (try? JSONEncoder().encode(free)).flatMap(Settings.decode) == free)
+        check("один поток DirectX 9 включается для игры", engine.options(store.games, free) == ["INSIDE": "x87 quick calm fps=30 trace"] && (try? JSONEncoder().encode(free)).flatMap(Settings.decode) == free)
         engine.screenRate = { 0 }
         defer { engine.screenRate = rate }
-        check("ускорение для одиночной игры", engine.options(store.games, Settings()) == ["INSIDE": "x87 trace"])
+        check("ускорение для одиночной игры", engine.options(store.games, Settings()) == ["INSIDE": "x87 quick trace"])
         var silent = Settings()
         silent.keepsJournal = false
         silent.extendedDiagnostics = true
@@ -114,18 +114,18 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         var fast = Settings()
         fast.speed = SpeedProfile(size: .fast, frameLimit: 60, upscales: true)
         fast.showsFrameCounter = true
-        check("общий профиль доходит до игры", engine.options(store.games, fast) == ["INSIDE": "x87 fps=60 fx=1.49 hud trace"])
+        check("общий профиль доходит до игры", engine.options(store.games, fast) == ["INSIDE": "x87 quick fps=60 fx=1.49 hud trace"])
         fast.gameSpeed[game.id] = SpeedProfile(size: .full)
         fast.frameLimits[game.id] = 30
-        check("профиль игры важнее общего", engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud trace"])
+        check("профиль игры важнее общего", engine.options(store.games, fast) == ["INSIDE": "x87 quick fps=30 hud trace"])
         check("профили сохраняются", (try? JSONEncoder().encode(fast)).flatMap(Settings.decode) == fast)
         check("старый профиль без тихого режима", !(fast.speed.frameLimit == 30) && fast.speed(of: game.id).frameLimit == 30)
         engine.requiredDirectX = { $0 == game.id ? 12 : 11 }
-        check("без файлов Apple режим DirectX 12 не включается", !engine.usesDirectX12(game, fast) && engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud trace"])
+        check("без файлов Apple режим DirectX 12 не включается", !engine.usesDirectX12(game, fast) && engine.options(store.games, fast) == ["INSIDE": "x87 quick fps=30 hud trace"])
         engine.preview(.ready("3.0"))
         check("игра с DirectX 12 получает свой режим", engine.options(store.games, fast) == ["INSIDE": "dx12 hud trace"])
         fast.directX12Games[game.id] = false
-        check("режим DirectX 12 выключается вручную", engine.options(store.games, fast) == ["INSIDE": "x87 fps=30 hud trace"])
+        check("режим DirectX 12 выключается вручную", engine.options(store.games, fast) == ["INSIDE": "x87 quick fps=30 hud trace"])
         engine.requiredDirectX = { _ in nil }
         fast.directX12Games[game.id] = true
         check("и включается вручную", engine.usesDirectX12(game, fast) && (try? JSONEncoder().encode(fast)).flatMap(Settings.decode) == fast)
