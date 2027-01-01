@@ -3,6 +3,22 @@
 <channel>
 <title>Basalt</title>
 <item>
+<title>0.1.23</title>
+<pubDate>Fri, 01 Jan 2027 14:44:34 GMT</pubDate>
+<sparkle:version>123</sparkle:version>
+<sparkle:shortVersionString>0.1.23</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<description sparkle:format="plain-text"><![CDATA[
+[en]
+- Fixed: the 30, 60 or 120 frame limit now holds in games with DirectX 10 and 11. Before, it could stop working in the middle of a game
+[ru]
+- Исправлено: предел 30, 60 или 120 кадров теперь держится в играх с DirectX 10 и 11. Раньше он мог перестать работать посреди игры
+[de]
+- Behoben: Die Grenze von 30, 60 oder 120 Bildern hält jetzt auch in Spielen mit DirectX 10 und 11. Bisher konnte sie mitten im Spiel aussetzen
+]]></description>
+<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.23/Basalt-0.1.23.zip" length="4587742" type="application/octet-stream" sparkle:edSignature="LgQjbTd/NX8m0GAD3vHhI3R0S3cJvU/cTda5Uzt7k9Uh/BigMIeniHRINhGwprBq7PP35CFwYrkd5HqHnZtbDw=="/>
+</item>
+<item>
 <title>0.1.22</title>
 <pubDate>Thu, 31 Dec 2026 21:14:45 GMT</pubDate>
 <sparkle:version>122</sparkle:version>
@@ -159,6 +175,6 @@
 </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 62HtXgofJFuJTG1rFbAapPBCUvuqk/36xCPwSGaagYu7tYq9kY7BVPIdmNXNUlH2HbM6TkZXMgn5jsjUkFvpBA==
-length: 13320
+edSignature: 0h3qHcdWbEmZikdJ/LRZt7Nr+7BjrRLmtSIz3v/K2G1vWnSbK+bkqA2ZqolHsexxnY68bFS8Ihp3knBiuuyyBg==
+length: 14418
 -->
