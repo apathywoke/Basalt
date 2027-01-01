@@ -1101,10 +1101,6 @@ Change one thing and try again.
 Helps games from before about 2012
 Hilft Spielen bis etwa 2012
 
-Помогает, только если игра сама рисует меньше экрана. Работает с DirectX 11
-Only helps if the game itself renders below screen size. Works with DirectX 11
-Hilft nur, wenn das Spiel selbst kleiner als der Bildschirm rendert. Funktioniert mit DirectX 11
-
 Попробовать ещё раз
 Try again
 Noch mal versuchen
@@ -1264,10 +1260,6 @@ Eigene Farbe
 Своя картинка
 Own picture
 Eigenes Bild
-
-Сделать быстрее
-Make it faster
-Schneller machen
 
 Сейчас программа закроется и откроется снова.
 The app will close and open again in a moment.
@@ -1572,10 +1564,6 @@ Etwas ist schiefgelaufen. Versuch es noch mal, und wenn das nicht hilft, erstell
 Чёрный
 Black
 Schwarz
-
-Чёткое увеличение MetalFX
-Sharp MetalFX upscaling
-Scharfe MetalFX-Skalierung
 
 Широкие
 Wide
@@ -2516,5 +2504,65 @@ Höchstens {1}. Das ist eine Grenze, schneller wird das Spiel dadurch nicht
 Для игр с DirectX 12 предел кадров выбирай в настройках самой игры.
 For DirectX 12 games, set the frame limit in the game's own settings.
 Bei Spielen mit DirectX 12 stellst du die Grenze im Spiel selbst ein.
+
+Готово. Подействует при следующем запуске.
+Done. It takes effect at the next start.
+Fertig. Es gilt ab dem nächsten Start.
+
+Видеокарта не успевает. Картинка поменьше добавит кадров.
+The graphics chip can't keep up. A smaller picture gives more frames.
+Der Grafikchip kommt nicht hinterher. Ein kleineres Bild bringt mehr Bilder pro Sekunde.
+
+Кадры скачут. С пределом 30 игра пойдёт ровнее.
+The frame rate jumps around. A limit of 30 makes the game steadier.
+Die Bildrate schwankt. Mit einer Grenze von 30 läuft das Spiel ruhiger.
+
+Mac перегрелся. С пределом 30 он будет греться меньше.
+The Mac got too hot. With a limit of 30 it stays cooler.
+Der Mac wurde zu heiß. Mit einer Grenze von 30 bleibt er kühler.
+
+Не хватило памяти. Перед игрой закрой браузер и другие программы.
+There wasn't enough memory. Close the browser and other apps before you play.
+Der Speicher hat nicht gereicht. Schließe vor dem Spielen den Browser und andere Programme.
+
+Помогло: было {1} FPS, стало {2}.
+It helped: from {1} to {2} FPS.
+Es hat geholfen: von {1} auf {2} FPS.
+
+Помогло: кадры больше не скачут.
+It helped: the frame rate is steady now.
+Es hat geholfen: Die Bildrate ist jetzt ruhig.
+
+Помогло: Mac больше не перегревается.
+It helped: the Mac no longer overheats.
+Es hat geholfen: Der Mac wird nicht mehr zu heiß.
+
+Помогло: памяти теперь хватает.
+It helped: there is enough memory now.
+Es hat geholfen: Der Speicher reicht jetzt.
+
+Не помогло: было {1} FPS, стало {2}.
+It didn't help: from {1} to {2} FPS.
+Es hat nicht geholfen: von {1} auf {2} FPS.
+
+Предел 30 не помог.
+The limit of 30 didn't help.
+Die Grenze von 30 hat nicht geholfen.
+
+Уменьшить
+Make it smaller
+Verkleinern
+
+Поставить 30
+Set to 30
+Auf 30 stellen
+
+Понятно
+Got it
+Verstanden
+
+Вернуть как было
+Undo
+Rückgängig machen
 """#
 }

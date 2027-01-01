@@ -477,7 +477,7 @@ static void apply_options(char *parameters, const char *command) {
     const char *fps = strstr(options, " fps="), *fx = strstr(options, " fx=");
     double scale = fx ? strtod(fx + 4, NULL) : 0;
     int limit = fps ? atoi(fps + 5) : 0;
-    if (scale > 1 && scale <= 3) snprintf(config, sizeof(config), "d3d11.metalSpatialUpscaleFactor=%.2f;", scale);
+    if (scale > 1 && scale <= 3) snprintf(config, sizeof(config), "d3d11.metalSpatialUpscaleFactor=%.4f;", scale);
     if (limit >= 20 && limit <= 360) snprintf(config + strlen(config), sizeof(config) - strlen(config), "d3d11.preferredMaxFrameRate=%d;", limit);
     int used = 0;
     if (config[0]) used += snprintf(extra, sizeof(extra), "DXMT_CONFIG=%s", config) + 1;
@@ -769,6 +769,9 @@ static void flush_buffer(id self, SEL command) {
     mach_wait_until(next);
 }
 
+static int traces;
+static _Atomic uint64_t picture;                 // размер картинки, который уходит на экран: ширина << 32 | высота
+
 // DirectX 10, 11 и Vulkan берут место для кадра здесь. DXMT предел знает, но только просит macOS показывать кадры реже, а та
 // иногда перестаёт это делать, например когда окно закрыто другим: вместо 30 выходило 120. Поэтому ждём и сами, до того как
 // взять место. Наш срок на 3% короче: пока просьба DXMT работает, ритм держит она и два ожидания не мешают друг другу.
@@ -781,6 +784,10 @@ static id next_drawable(id self, SEL command) {
         next = next && now - next < length ? next + length : now + length;
     }
     note_frame();
+    if (traces && atomic_load_explicit(&frames_shown, memory_order_relaxed) % 256 == 1) {
+        CGSize size = ((CGSize (*)(id, SEL))objc_msgSend)(self, sel_registerName("drawableSize"));
+        atomic_store_explicit(&picture, (uint64_t)size.width << 32 | (uint32_t)size.height, memory_order_relaxed);
+    }
     return original_drawable(self, command);
 }
 
@@ -796,8 +803,7 @@ static void limit_frames(int count, char **arguments) {
 // Почему падали кадры. Раз в 10 секунд добавляем строку в Played/<номер процесса>.trace, разбирает её FrameTrace.swift.
 // Поля через табуляцию: секунда игры, кадров, миллисекунд с картинкой, самый долгий кадр (мс), процессор игры (% одного ядра),
 // самый занятый поток (% ядра), весь Mac (% всех ядер), память игры (МБ), файл подкачки (МБ), нехватка памяти (1, 2, 4),
-// нагрев (0–3), экономия энергии (0, 1). Кадры и время считает write_played, здесь только редкие вопросы к системе.
-static int traces;
+// нагрев (0–3), экономия энергии (0, 1), видеокарта (%, среднее за отрезок, -1 неизвестно). Кадры и время считает write_played, здесь только редкие вопросы к системе.
 
 static long process_info(const char *name) {
     Class class = objc_getClass("NSProcessInfo");
@@ -805,6 +811,34 @@ static long process_info(const char *name) {
     SEL question = sel_registerName(name);
     if (!info || !class_respondsToSelector(object_getClass(info), question)) return 0;
     return !strcmp(name, "thermalState") ? ((long (*)(id, SEL))objc_msgSend)(info, question) : ((signed char (*)(id, SEL))objc_msgSend)(info, question);
+}
+
+// Насколько занята видеокарта, в процентах. Общая для всего Mac, но во время игры это почти целиком она. -1: неизвестно.
+static int graphics_load(void) {
+    static uint32_t service;
+    static const void *statistics, *busy;
+    static const void *(*property)(uint32_t, const void *, const void *, uint32_t), *(*value)(const void *, const void *);
+    static unsigned char (*number)(const void *, long, void *);
+    static void (*release)(const void *);
+    static int ready;
+    if (!ready) {
+        ready = -1;
+        void *kit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY);
+        void *(*matching)(const char *) = kit ? dlsym(kit, "IOServiceMatching") : NULL;
+        uint32_t (*find)(uint32_t, void *) = kit ? dlsym(kit, "IOServiceGetMatchingService") : NULL;
+        const void *(*text)(const void *, const char *, uint32_t) = dlsym(RTLD_DEFAULT, "CFStringCreateWithCString");
+        property = kit ? dlsym(kit, "IORegistryEntryCreateCFProperty") : NULL;
+        value = dlsym(RTLD_DEFAULT, "CFDictionaryGetValue"), number = dlsym(RTLD_DEFAULT, "CFNumberGetValue"), release = dlsym(RTLD_DEFAULT, "CFRelease");
+        if (!matching || !find || !text || !property || !value || !number || !release) return -1;
+        service = find(0, matching("AGXAccelerator"));
+        statistics = text(NULL, "PerformanceStatistics", 0x08000100), busy = text(NULL, "Device Utilization %", 0x08000100);
+        if (service && statistics && busy) ready = 1;
+    }
+    const void *all = ready > 0 ? property(service, statistics, NULL, 0) : NULL, *found = all ? value(all, busy) : NULL;
+    int load = -1;
+    if (found) number(found, 9 /* int */, &load);
+    if (all) release(all);
+    return load;
 }
 
 static int busiest_thread(void) {
@@ -822,7 +856,7 @@ static int busiest_thread(void) {
     return most * 100 / TH_USAGE_SCALE;
 }
 
-static void write_trace(uint64_t now, uint64_t second, unsigned frames, uint64_t active) {
+static void write_trace(uint64_t now, uint64_t second, unsigned frames, uint64_t active, int graphics) {
     static uint64_t before, spent, busy, all;
     static mach_timebase_info_data_t base;
     static mach_port_t host;
@@ -851,10 +885,13 @@ static void write_trace(uint64_t now, uint64_t second, unsigned frames, uint64_t
         snprintf(path, sizeof(path), "%.*s.trace", (int)(strlen(played_file) - 4), played_file);
         FILE *file = fopen(path, "a");
         if (file) {
-            fprintf(file, "%llu\t%u\t%llu\t%llu\t%llu\t%d\t%llu\t%llu\t%llu\t%d\t%ld\t%d\n", second, frames, active / 1000000,
+            static uint64_t told;
+            uint64_t size = atomic_load_explicit(&picture, memory_order_relaxed);
+            if (size != told) fprintf(file, "size\t%u\t%u\n", (unsigned)(size >> 32), (unsigned)size), told = size;
+            fprintf(file, "%llu\t%u\t%llu\t%llu\t%llu\t%d\t%llu\t%llu\t%llu\t%d\t%ld\t%d\t%d\n", second, frames, active / 1000000,
                     gap * base.numer / base.denom / 1000000, now > before ? (worked - spent) * 100 / (now - before) : 0, busiest_thread(),
                     ran + idle > all ? (ran - busy) * 100 / (ran + idle - all) : 0, (uint64_t)memory.phys_footprint >> 20, (uint64_t)swap.xsu_used >> 20,
-                    pressure, process_info("thermalState"), process_info("isLowPowerModeEnabled") != 0);
+                    pressure, process_info("thermalState"), process_info("isLowPowerModeEnabled") != 0, graphics);
             fclose(file);
         }
     }
@@ -872,7 +909,7 @@ static void write_played(void *unused) {
     if (!first) {
         if (!fresh) return;
         first = now, started = (long long)time(NULL);
-        if (traces) write_trace(now, 0, 0, 0);
+        if (traces) write_trace(now, 0, 0, 0, -1);
         return;                                  // первая секунда неполная, её не считаем
     }
     if (fresh) {                                 // свёрнутая или загружающаяся игра кадров не показывает
@@ -880,10 +917,14 @@ static void write_played(void *unused) {
         if (fresh * 1e9 < 25.0 * passed) slow++;
     }
     ticks++;
+    static int loads, load_count;
+    int load = traces ? graphics_load() : -1;
+    if (load >= 0) loads += load, load_count++;
     if (traces && ticks % 10 == 0) {
         static unsigned traced;
         static uint64_t shown_before;
-        write_trace(now, (now - first) / 1000000000, total - traced, active - shown_before);
+        write_trace(now, (now - first) / 1000000000, total - traced, active - shown_before, load_count ? loads / load_count : -1);
+        loads = load_count = 0;
         traced = total, shown_before = active;
     }
     if (ticks % 5) return;

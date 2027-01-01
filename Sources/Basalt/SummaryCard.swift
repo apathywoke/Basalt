@@ -32,6 +32,9 @@ extension PlayHistory.Record {
 struct SummaryCard: View {
     let game: Game
     let record: PlayHistory.Record
+    var note: Advisor.Note?
+    @Environment(Preferences.self) private var preferences
+    @State private var isDone = false
     @Environment(EngineStore.self) private var engine
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -52,13 +55,7 @@ struct SummaryCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if canHelp {
-                    Button(tr("Сделать быстрее")) {
-                        engine.history.latest = nil
-                        navigator.options = game
-                    }
-                    .buttonStyle(QuietButton(height: 30)).padding(.top, 5)
-                }
+                if let note { advice(note).padding(.top, 7) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -77,12 +74,75 @@ struct SummaryCard: View {
         // Отсчёт идёт, только пока окно Basalt перед глазами.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            try? await Task.sleep(for: .seconds(25))
+            // Совет надо успеть прочитать и обдумать.
+            try? await Task.sleep(for: .seconds(note == nil ? 25 : 90))
             if !Task.isCancelled { engine.history.latest = nil }
         }
     }
 
-    private var canHelp: Bool {
-        (record.mood == .slow || record.mood == .hitches) && !store.runsNatively(game, engine)
+    /// Один совет и одна кнопка. После нажатия карточка говорит, что будет дальше, и закрывается сама.
+    @ViewBuilder private func advice(_ note: Advisor.Note) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(isDone ? tr("Готово. Подействует при следующем запуске.") : note.text)
+                .font(.system(size: 13)).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
+            if let title = note.button, !isDone {
+                Button(title) {
+                    switch note {
+                    case .advice(let advice, let facts): engine.advisor.accept(advice, facts, for: game.id, preferences)
+                    case .useless(let taken, _): engine.advisor.undo(taken, for: game.id, preferences)
+                    case .helped: break
+                    }
+                    if case .advice(.memory, _) = note { return engine.history.latest = nil }
+                    isDone = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(3))
+                        engine.history.latest = nil
+                    }
+                }
+                .buttonStyle(QuietButton(height: 30))
+            }
+        }
+    }
+}
+
+extension Advisor.Note {
+    @MainActor var text: String {
+        switch self {
+        case .advice(.smaller, _): tr("Видеокарта не успевает. Картинка поменьше добавит кадров.")
+        case .advice(.steady, _): tr("Кадры скачут. С пределом 30 игра пойдёт ровнее.")
+        case .advice(.cooler, _): tr("Mac перегрелся. С пределом 30 он будет греться меньше.")
+        case .advice(.memory, _): tr("Не хватило памяти. Перед игрой закрой браузер и другие программы.")
+        case .helped(let taken, let now):
+            switch taken.advice {
+            case .smaller: tr("Помогло: было \(taken.before.middle) FPS, стало \(now.middle).")
+            case .steady: tr("Помогло: кадры больше не скачут.")
+            case .cooler: tr("Помогло: Mac больше не перегревается.")
+            case .memory: tr("Помогло: памяти теперь хватает.")
+            }
+        case .useless(let taken, let now):
+            switch taken.advice {
+            case .smaller: tr("Не помогло: было \(taken.before.middle) FPS, стало \(now.middle).")
+            default: tr("Предел 30 не помог.")
+            }
+        }
+    }
+
+    @MainActor var button: String? {
+        switch self {
+        case .advice(.smaller, _): tr("Уменьшить")
+        case .advice(.steady, _), .advice(.cooler, _): tr("Поставить 30")
+        case .advice(.memory, _): tr("Понятно")
+        case .helped: nil
+        case .useless: tr("Вернуть как было")
+        }
+    }
+
+    /// Для журнала, поэтому без перевода.
+    var journalText: String {
+        switch self {
+        case .advice(let advice, let facts): "показан \(advice.rawValue), FPS \(facts.low)–\(facts.middle)–\(facts.high)" // журнал
+        case .helped(let taken, let now): "помог \(taken.advice.rawValue), было \(taken.before.middle), стало \(now.middle)" // журнал
+        case .useless(let taken, let now): "не помог \(taken.advice.rawValue), было \(taken.before.middle), стало \(now.middle)" // журнал
+        }
     }
 }

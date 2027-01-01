@@ -318,7 +318,6 @@ private struct GamesSettings: View {
                     Switch(tr("Закрывать окно Steam во время игры"), tr("Освобождает память. Steam остаётся работать в фоне"), $preferences.values.lightensSteam)
                     Switch(tr("Не рисовать лишние кадры"), tr("Экран их всё равно не покажет, а Mac греется меньше. Для игр с DirectX 9–11"), $preferences.values.matchesScreen)
                     Switch(tr("Ускорять старые вычисления"), tr("Для игр примерно до 2012 года. Сетевые игры не затрагивает: античит принял бы это за взлом"), $preferences.values.acceleratesOldMath)
-                    Switch(tr("Чёткое увеличение MetalFX"), tr("Помогает, только если игра сама рисует меньше экрана. Работает с DirectX 11"), $preferences.values.speed.upscales)
                     Switch(tr("Прятать игры без обложки"), tr("Обычно это старые или служебные записи"), $preferences.values.hidesCoverless)
                 }
             }

@@ -333,6 +333,11 @@ case "scale":
     let list = Array(arguments), steam = WindowsSteam(home: EngineHome())
     await steam.applyScale(Double(list[2])!, folder: list[1], screen: (1710, 1112))
     print((try? String(contentsOf: EngineHome().root.appending(path: "scaled.txt"), encoding: .utf8)) ?? "нет списка")
+case "screen":
+    // enginecheck screen <папка> <ширина> <высота>: размер экрана для игр, как это делает приложение; 0 0 возвращает настоящий
+    let list = Array(arguments), steam = WindowsSteam(home: EngineHome(root: URL(filePath: list[1]))), width = Int(list[2])!, height = Int(list[3])!
+    let done = await steam.setScreen(width > 0 ? (width, height) : nil)
+    print(done ? "готово" : "не вышло", "уменьшен: \(steam.hasSmallScreen)")
 case "close-window":
     WindowsSteam(home: EngineHome()).closeWindow()
     try await Task.sleep(for: .milliseconds(300))

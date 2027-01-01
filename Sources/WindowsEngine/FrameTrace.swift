@@ -15,13 +15,16 @@ public struct FrameSample: Codable, Equatable, Sendable {
     /// Нагрев от 0 до 3.
     public let heat: Int
     public let savesPower: Bool
+    /// Занятость видеокарты в процентах, среднее за отрезок.
+    public let graphics: Int?
 
     init?(line: Substring) {
         let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map { Int($0) }
-        guard fields.count == 12, !fields.contains(nil) else { return nil }
+        guard fields.count == 12 || fields.count == 13, !fields.contains(nil) else { return nil }
         let f = fields.map { $0! }
         fps = f[2] >= 1000 ? Int((Double(f[1]) * 1000 / Double(f[2])).rounded()) : nil
         (second, gap, game, thread, mac, memory, swap, pressure, heat, savesPower) = (f[0], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11] != 0)
+        graphics = f.count > 12 && f[12] >= 0 ? f[12] : nil
     }
 }
 
@@ -49,7 +52,14 @@ public struct FrameTrace: Equatable, Sendable {
     /// Предел, который выбрал сам человек: ровные 30 кадров тогда не беда.
     public var limit: Int?
 
-    public init(text: String) { samples = text.split(whereSeparator: \.isNewline).compactMap(FrameSample.init) }
+    /// Какого размера картинка уходила на экран под конец игры, например 1710×1112. У игр на DirectX 9 не знаем.
+    public let picture: String?
+
+    public init(text: String) {
+        let lines = text.split(whereSeparator: \.isNewline)
+        samples = lines.compactMap(FrameSample.init)
+        picture = lines.last { $0.hasPrefix("size\t") }.map { $0.split(separator: "\t").dropFirst().joined(separator: "×") }
+    }
 
     /// Обычная скорость этой игры: такая или лучше была пятую часть времени.
     public var usual: Int? {
@@ -105,12 +115,16 @@ public struct FrameTrace: Equatable, Sendable {
             "обычно \(usual) FPS",
             "просело отрезков по 10 с: \(slow) из \(playing.count)\(why)",
             "рывков \(hitches)",
+            picture.map { "картинка \($0)" } ?? "картинка ?",
             "нагрев до \(most(\.heat)) из 3",
             "процессор: игра \(middle(\.game))%, поток \(middle(\.thread))%, Mac \(middle(\.mac))%",
+            "видеокарта \(Self.middle(playing.compactMap(\.graphics)).map { "\($0)%" } ?? "?")",
             "память игры до \(most(\.memory)) МБ, подкачка до \(most(\.swap)) МБ",
         ]
         return parts.joined(separator: "; ")
     }
+
+    static func middle(_ values: [Int]) -> Int? { values.isEmpty ? nil : values.sorted()[values.count / 2] }
 
     /// Для сводки: длинную игру сжимаем, оставляя самые медленные отрезки.
     public func shortened(to limit: Int = 90) -> [FrameSample] {

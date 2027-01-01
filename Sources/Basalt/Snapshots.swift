@@ -95,6 +95,29 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         let old = #"{"speed":{"size":"full","frameLimit":30,"upscales":false},"gameSpeed":{"1":{"size":"full","frameLimit":0,"upscales":false},"2":{"size":"fast","frameLimit":30,"upscales":false}}}"#
         let moved = Settings.decode(Data(old.utf8))
         check("тихий режим из прошлой версии переносится", moved?.frameLimits == [1: 0, 2: 30] && moved?.speed(of: 1).frameLimit == 0 && moved?.speed(of: 3).frameLimit == 30 && moved?.gameSpeed[2]?.size == .fast)
+        let (modes, full) = (engine.screenModes, engine.screenSize)
+        engine.screenSize = { CGSize(width: 1710, height: 1112) }
+        engine.screenModes = { [(1710, 1112), (1470, 956), (1470, 918), (1280, 832), (1280, 800), (1024, 666)].map { CGSize(width: $0.0, height: $0.1) } }
+        engine.preview(unity: [game.id])
+        var sharper = Settings()
+        check("в полном размере MetalFX не нужен", engine.smallerMode(game, sharper) == nil)
+        sharper.gameSpeed[game.id] = SpeedProfile(size: .balanced)
+        check("«Баланс» рисует в настоящем разрешении той же формы", engine.smallerMode(game, sharper).map { [$0.width, $0.height] } == [1280, 832])
+        check("пока экран не уменьшен, увеличение не включаем", engine.options(store.games, sharper)["INSIDE"]?.contains("fx=") == false)
+        engine.preview(shrunk: game.id)
+        check("экран уменьшен: увеличиваем ровно до настоящего", engine.options(store.games, sharper)["INSIDE"]?.contains("fx=1.3366") == true)
+        sharper.gameSpeed[game.id] = SpeedProfile(size: .fast)
+        check("«Быстро» рисует ещё меньше", engine.smallerMode(game, sharper).map { [$0.width, $0.height] } == [1024, 666])
+        sharper.launchArguments[game.id] = "-screen-width 1280"
+        check("размер, который задал человек, не трогаем", engine.smallerMode(game, sharper) == nil && engine.options(store.games, sharper)["INSIDE"]?.contains("fx=") == false)
+        sharper.launchArguments = [:]
+        engine.preview(unity: [])
+        check("играм на DirectX 9 экран не уменьшаем", engine.smallerMode(game, sharper) == nil)
+        engine.requiredDirectX = { _ in 11 }
+        check("а любой игре на DirectX 11 уменьшаем", engine.smallerMode(game, sharper) != nil)
+        engine.requiredDirectX = { _ in nil }
+        engine.preview(shrunk: nil)
+        (engine.screenModes, engine.screenSize) = (modes, full)
         check("подсказка честная", FrameChoice.hint(120, screen: 60, matchesScreen: true).contains("60") && FrameChoice.hint(0, screen: 60, matchesScreen: true).contains("60")
             && FrameChoice.hint(120, screen: 120, matchesScreen: true) != FrameChoice.hint(120, screen: 60, matchesScreen: true) && FrameChoice.hint(0, screen: 60, matchesScreen: false) == tr("Без предела"))
         free.calmGames = [game.id]
@@ -114,7 +137,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         var fast = Settings()
         fast.speed = SpeedProfile(size: .fast, frameLimit: 60, upscales: true)
         fast.showsFrameCounter = true
-        check("общий профиль доходит до игры", engine.options(store.games, fast) == ["INSIDE": "x87 quick fps=60 fx=1.49 hud trace"])
+        check("общий профиль доходит до игры", engine.options(store.games, fast) == ["INSIDE": "x87 quick fps=60 hud trace"])
         fast.gameSpeed[game.id] = SpeedProfile(size: .full)
         fast.frameLimits[game.id] = 30
         check("профиль игры важнее общего", engine.options(store.games, fast) == ["INSIDE": "x87 quick fps=30 hud trace"])
@@ -271,6 +294,35 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         try? await Task.sleep(for: .milliseconds(800))
         check("вторая боковая кнопка: вперёд", navigator.screen == .settings)
         navigator.restart(at: .home)
+    }
+
+    /// Совет, принятый и нет, и ответ после следующей игры.
+    private static func checkAdvice(_ check: (String, Bool) -> Void) {
+        let file = FileManager.default.temporaryDirectory.appending(path: "advice-\(UUID().uuidString).json"), preferences = freshPreferences()
+        defer { try? FileManager.default.removeItem(at: file) }
+        func played(_ fps: Int, graphics: Int = 97) -> FrameTrace { FrameTrace(text: (4...13).map { "\($0 * 10)\t\(fps * 10)\t10000\t20\t90\t30\t25\t900\t1000\t1\t0\t0\t\(graphics)" }.joined(separator: "\n")) }
+        func note(_ advisor: Advisor, _ trace: FrameTrace) -> Advisor.Note? { advisor.note(after: trace, of: 10, settings: preferences.values, canShrink: true, canLimit: true) }
+        let advisor = Advisor(file: file)
+        guard case .advice(.smaller, let facts)? = note(advisor, played(38)) else { return check("совет уменьшить картинку", false) }
+        check("совет уменьшить картинку", true)
+        advisor.accept(.smaller, facts, for: 10, preferences)
+        check("кнопка меняет только эту игру", preferences.gameSpeed[10]?.size == .balanced && preferences.speed.size == .full)
+        // Совет помнится и после перезапуска Basalt.
+        let later = Advisor(file: file)
+        if case .helped(let taken, let now)? = note(later, played(52)) { check("помогло: было и стало", taken.before.middle == 38 && now.middle == 52) } else { check("помогло: было и стало", false) }
+        check("плавной игре больше ничего не советуем", note(later, played(59)) == nil)
+        guard case .advice(.smaller, let again)? = note(later, played(38)) else { return check("есть куда уменьшать ещё", false) }
+        later.accept(.smaller, again, for: 10, preferences)
+        check("второй раз уменьшает до «Быстро»", preferences.gameSpeed[10]?.size == .fast)
+        if case .useless(let taken, _)? = note(later, played(39)) {
+            later.undo(taken, for: 10, preferences)
+            check("не помогло: возвращаем как было", preferences.gameSpeed[10]?.size == .balanced)
+        } else { check("не помогло: возвращаем как было", false) }
+        check("бесполезное больше не советуем", note(later, played(38)) == nil)
+        let stubborn = Advisor(file: file.appendingPathExtension("2"))
+        defer { try? FileManager.default.removeItem(at: file.appendingPathExtension("2")) }
+        preferences.gameSpeed = [:]
+        check("не приняли дважды: не надоедаем", note(stubborn, played(38)) != nil && note(stubborn, played(38)) != nil && note(stubborn, played(38)) == nil)
     }
 
     /// Базовая диагностика не содержит лишнего, расширенная содержит причины, выключение стирает собранное.
@@ -1283,6 +1335,10 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         app.run()
     }
 
+    private static func sampleFacts(_ fps: Int) -> PlayFacts {
+        PlayFacts(FrameTrace(text: (4...13).map { "\($0 * 10)\t\(fps * 10)\t10000\t20\t90\t30\t25\t900\t1000\t1\t0\t0\t97" }.joined(separator: "\n")))!
+    }
+
     static var checksMenu: URL? {
         let arguments = CommandLine.arguments
         guard let index = arguments.firstIndex(of: "--menu"), index + 1 < arguments.count else { return nil }
@@ -1332,7 +1388,10 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                         sample.set(.off)
                         navigator.isShowingDiagnostics = true
                     }),
-                    ("search", { $0.options = nil; preferences.hiddenGames = []; $0.isSearching = true }), ("page", { if let game = store.games.first(where: { $0.id == 48000 }) { $0.open(game) } }),
+                    ("advice", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 38, seconds: 2560, ended: Date()), note: .advice(.smaller, sampleFacts(38))) }),
+                    ("memory", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 31, slowShare: 0.1, seconds: 2560, ended: Date()), note: .advice(.memory, sampleFacts(31))) }),
+                    ("useless", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 39, seconds: 2560, ended: Date()), note: .useless(.init(advice: .smaller, before: sampleFacts(38), size: .full, limit: nil), now: sampleFacts(39))) }),
+                    ("search", { engine.history.latest = nil; $0.options = nil; preferences.hiddenGames = []; $0.isSearching = true }), ("page", { if let game = store.games.first(where: { $0.id == 48000 }) { $0.open(game) } }),
                 ]
                 for (name, prepare) in screens where names.isEmpty || names.contains(name) {
                     let navigator = Navigator()
@@ -1529,6 +1588,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             await checkHiding(check)
             await checkTips(check)
             await checkDiagnostics(check)
+            checkAdvice(check)
             await checkSources(store, check)
             engine.preview(EngineStore.Phase.missing)
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])

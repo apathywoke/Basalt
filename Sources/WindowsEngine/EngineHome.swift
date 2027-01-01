@@ -26,6 +26,10 @@ public struct EngineHome: Sendable {
     var played: URL { root.appending(path: "Played") }
     /// Папки игр Unity, которым Basalt уменьшил картинку. Остальным чужие настройки не меняем.
     var scaledList: URL { root.appending(path: "scaled.txt") }
+    /// Меняет размер экрана, который видят игры (Engine/screen.c).
+    var screenTool: URL { engine.appending(path: "screen.exe") }
+    /// Есть, пока экран для игр уменьшен: по нему вернём размер, даже если Basalt закрыли посреди игры.
+    var screenMark: URL { root.appending(path: "screen.txt") }
     var marker: URL { engine.appending(path: "revision.txt") }
     /// Диск C: внутри движка.
     public var drive: URL { bottle.appending(path: "drive_c") }

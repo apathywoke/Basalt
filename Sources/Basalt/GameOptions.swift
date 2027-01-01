@@ -11,7 +11,7 @@ struct GameOptions: View {
     @State private var height: CGFloat = 400
 
     private var usesDirectX12: Bool { engine.usesDirectX12(game, preferences.values) }
-    private var isUnity: Bool { engine.unityGames.contains(game.id) }
+    private var canShrink: Bool { engine.canShrink(game, preferences.values) }
 
     var body: some View {
         Dialog(width: 520, close: { navigator.options = nil }) {
@@ -63,7 +63,7 @@ struct GameOptions: View {
     }
 
     @ViewBuilder private var speed: some View {
-        if isUnity {
+        if canShrink {
             SpeedChoice(speed: profile, isShared: preferences.gameSpeed[game.id] == nil) { preferences.gameSpeed[game.id] = nil }
         } else {
             let size = Self.smallerSize

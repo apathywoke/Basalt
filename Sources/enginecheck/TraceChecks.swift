@@ -23,7 +23,32 @@ func checkTrace(_ check: (String, Bool) -> Void) {
     chosen.limit = 30
     check("предел выбрал сам человек: это не просадка", chosen.reasons.isEmpty)
     check("ровные 25 при занятом ядре: предел не при чём", FrameTrace(text: (1...20).map { line($0 * 10, fps: 24, thread: 98) }.joined(separator: "\n")).reasons[.limited] == nil)
+    // Советы: по кадрам, видеокарте, нагреву и памяти.
+    func play(_ speeds: [Int], graphics: Int = 60, thread: Int = 30, heat: Int = 0, swapStep: Int = 0, limit: Int? = nil) -> PlayFacts? {
+        var trace = FrameTrace(text: speeds.enumerated().map { line(40 + $0 * 10, fps: $1, thread: thread, swap: 1000 + $0 * swapStep, heat: heat) + "\t\(graphics)" }.joined(separator: "\n"))
+        trace.limit = limit
+        return PlayFacts(trace)
+    }
+    func advice(_ facts: PlayFacts?, shrink: Bool = true, limit: Bool = true) -> Advice? { facts?.advice(canShrink: shrink, canLimit: limit) }
+    let even = Array(repeating: 38, count: 10), jumpy = [30, 31, 52, 33, 55, 54, 31, 53, 56, 32]
+    check("видеокарта не успевает: картинка поменьше", advice(play(even, graphics: 97)) == .smaller)
+    check("меньше уже некуда или игра не умеет: молчим", advice(play(even, graphics: 97), shrink: false) == nil)
+    check("видеокарта свободна, кадры ровные: причина неясна, молчим", advice(play(even, graphics: 40)) == nil)
+    check("не успевает процессор: картинка не поможет, молчим", advice(play(even, graphics: 97, thread: 98)) == nil)
+    check("плавная игра без советов", advice(play(Array(repeating: 59, count: 10), graphics: 97)) == nil)
+    check("кадры скачут: предел 30", advice(play(jumpy, thread: 98)) == .steady && advice(play(jumpy, thread: 98), limit: false) == nil)
+    check("30 игра не держит: предел не советуем", advice(play([18, 20, 45, 19, 50, 48, 17, 46, 49, 20], thread: 98)) == nil)
+    check("перегрев важнее всего", advice(play(even, graphics: 97, heat: 2)) == .cooler && advice(play(even, heat: 2, limit: 30)) == nil)
+    check("не хватило памяти", advice(play(even, graphics: 97, swapStep: 100)) == .memory)
+    check("игра держит выбранный предел: молчим", advice(play(Array(repeating: 30, count: 10), graphics: 97, limit: 30)) == nil)
+    check("короткая игра ничего не доказывает", play([30, 30, 30]) == nil)
+    let was = play(even, graphics: 97)!
+    check("помогло или нет, решают кадры", play(Array(repeating: 52, count: 10))!.proves(.smaller, before: was) && !play(Array(repeating: 39, count: 10))!.proves(.smaller, before: was)
+        && play(Array(repeating: 30, count: 10), limit: 30)!.proves(.steady, before: play(jumpy)!))
+    check("старые записи без видеокарты читаются", FrameTrace(text: line(40)).samples.first?.graphics == nil && FrameTrace(text: line(40) + "\t77").samples.first?.graphics == 77)
     check("испорченные строки пропускаются", FrameTrace(text: "мусор\n1\t2\n" + line(10) + "\n").samples.count == 1 && FrameTrace(text: "").note == nil)
+    let sized = FrameTrace(text: "size\t800\t600\n" + (1...5).map { line($0 * 10) }.joined(separator: "\n") + "\nsize\t1710\t1112\n")
+    check("размер картинки попадает в журнал", sized.samples.count == 5 && sized.note?.contains("картинка 1710×1112") == true)
     let long = FrameTrace(text: (1...1000).map { line($0 * 10, fps: $0 == 500 ? 5 : 60) }.joined(separator: "\n"))
     check("длинная игра сжимается, провал остаётся", long.shortened().count == 90 && long.shortened().contains { $0.fps == 5 })
 }

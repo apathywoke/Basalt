@@ -121,6 +121,7 @@ public struct EngineInstaller: Sendable {
     /// Обновляет наши библиотеки в готовом движке, если приложение новее.
     public func refreshSupportFiles() throws {
         linkFonts()
+        if let tool = try? Data(contentsOf: support.appending(path: "screen.exe")), (try? Data(contentsOf: home.screenTool)) != tool { try tool.write(to: home.screenTool, options: .atomic) }
         let source = support.appending(path: "libmetalbridge.dylib")
         let fresh = try Data(contentsOf: source)
         guard (try? Data(contentsOf: home.bridge)) != fresh else { return }
@@ -166,6 +167,9 @@ public struct EngineInstaller: Sendable {
         }
         try Wow64Patch.apply(to: modules.appending(path: "x86_64-windows/wow64cpu.dll"))
         try EngineHome.place(support.appending(path: "libmetalbridge.dylib"), at: fresh.appending(path: "libmetalbridge.dylib"))
+        // Без неё всё работает, только «Баланс» и «Быстро» не уменьшают картинку.
+        let tool = support.appending(path: "screen.exe")
+        if FileManager.default.fileExists(atPath: tool.path) { try EngineHome.place(tool, at: fresh.appending(path: "screen.exe")) }
     }
 
     private func replace(_ target: URL, with source: URL) throws {

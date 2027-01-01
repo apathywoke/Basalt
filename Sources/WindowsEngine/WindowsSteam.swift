@@ -279,18 +279,40 @@ public struct WindowsSteam: Sendable {
         do { try text.write(to: home.gameList, atomically: true, encoding: .utf8) } catch { Journal.shared.fail("движок", "настройки игр не записались", error) }
     }
 
-    /// Уменьшает картинку игры на Unity или возвращает родной размер. Остальные игры не трогает.
-    public func applyScale(_ scale: Double, folder: String, screen: (width: Int, height: Int)) async {
+    /// Экран для игр сейчас уменьшен.
+    public var hasSmallScreen: Bool { FileManager.default.fileExists(atPath: home.screenMark.path) }
+
+    /// Показывает играм экран поменьше; `nil` возвращает настоящий. Само разрешение Mac не меняется. `false`: не вышло, всё осталось как было.
+    @discardableResult
+    public func setScreen(_ mode: (width: Int, height: Int)?) async -> Bool {
+        guard mode != nil || hasSmallScreen else { return true }
+        do {
+            // Метка раньше дела: если нас закроют посередине, размер всё равно вернём.
+            if let mode { try "\(mode.width)x\(mode.height)".write(to: home.screenMark, atomically: true, encoding: .utf8) }
+            let code = try await home.run([home.screenTool.path, String(mode?.width ?? 0), String(mode?.height ?? 0)], seconds: 20)
+            guard code == 0 else { throw EngineProblem.step("размер экрана, код \(code)") }
+            if mode == nil { try? FileManager.default.removeItem(at: home.screenMark) }
+            Journal.shared.note("движок", mode.map { "экран для игр \($0.width)×\($0.height)" } ?? "экран для игр снова настоящий")
+            return true
+        } catch {
+            Journal.shared.fail("движок", "размер экрана для игр не поменялся", error)
+            return false
+        }
+    }
+
+    /// Уменьшает картинку игры на Unity или возвращает родной размер. Остальные игры не трогает. `always`: экран уменьшен, и прежний
+    /// размер, который игра помнит, больше него.
+    public func applyScale(_ scale: Double, folder: String, screen: (width: Int, height: Int), always: Bool = false) async {
         guard let game = UnityGame(folder: home.gameFolder(folder)) else { return }
         var scaled = Set(((try? String(contentsOf: home.scaledList, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init))
-        guard scale < 1 || scaled.contains(folder) else { return }
+        guard scale < 1 || always || scaled.contains(folder) else { return }
         let file = home.drive.appending(path: "basalt-size.reg")
         do {
             try game.registryFile(scale: scale, screen: screen).write(to: file, atomically: true, encoding: .utf16)
             defer { try? FileManager.default.removeItem(at: file) }
             guard try await home.run(["regedit", "/S", "C:\\basalt-size.reg"], seconds: 20) == 0 else { return Journal.shared.warn("движок", "размер картинки не применился") }
         } catch { return Journal.shared.fail("движок", "размер картинки не применился", error) }
-        if scale < 1 { scaled.insert(folder) } else { scaled.remove(folder) }
+        if scale < 1 || always { scaled.insert(folder) } else { scaled.remove(folder) }
         try? scaled.sorted().joined(separator: "\n").write(to: home.scaledList, atomically: true, encoding: .utf8)
     }
 

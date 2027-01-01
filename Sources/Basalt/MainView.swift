@@ -300,7 +300,7 @@ struct MainView: View {
         .overlay(alignment: .bottomTrailing) {
             // Про сбой скажет плашка, хвалить скорость тут не к месту.
             if let summary = engine.history.latest, engine.trouble?.game != summary.game, let game = store.games.first(where: { $0.id == summary.game }) {
-                SummaryCard(game: game, record: summary.record).tinted(by: game).id(summary.record.ended)
+                SummaryCard(game: game, record: summary.record, note: summary.note).tinted(by: game).id(summary.record.ended)
                     .padding(24).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

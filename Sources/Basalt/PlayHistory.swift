@@ -15,6 +15,7 @@ final class PlayHistory {
     struct Summary: Equatable {
         let game: Int
         let record: Record
+        var note: Advisor.Note?
     }
 
     private(set) var records: [Int: Record] = [:]
@@ -31,13 +32,13 @@ final class PlayHistory {
     /// Настоящий FPS с прошлого раза.
     func fps(of game: Int) -> Int? { records[game]?.fps }
 
-    func add(_ game: Int, seconds: Int, fps: Int? = nil, slowShare: Double = 0, ended: Date = Date(), now: Date = Date()) {
+    func add(_ game: Int, seconds: Int, fps: Int? = nil, slowShare: Double = 0, note: Advisor.Note? = nil, ended: Date = Date(), now: Date = Date()) {
         // Короткий запуск ничего не говорит ни об игре, ни о скорости.
         guard seconds >= 60 else { return }
         let record = Record(fps: fps, slowShare: slowShare, seconds: seconds, ended: ended)
         // Прошлое измерение лучше, чем никакого.
         records[game] = Record(fps: fps ?? records[game]?.fps, slowShare: fps == nil ? records[game]?.slowShare ?? 0 : slowShare, seconds: seconds, ended: ended)
-        if now.timeIntervalSince(ended) < 1800 { latest = Summary(game: game, record: record) }
+        if now.timeIntervalSince(ended) < 1800 { latest = Summary(game: game, record: record, note: note) }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         do { try JSONEncoder().encode(records).write(to: file, options: .atomic) } catch { Journal.shared.fail("игра", "итог не сохранился", error) }
     }

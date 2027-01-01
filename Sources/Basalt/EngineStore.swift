@@ -66,6 +66,7 @@ final class EngineStore {
     private var launched: Game?
     /// Сыгранные игры и их настоящий FPS.
     let history: PlayHistory
+    let advisor: Advisor
     private(set) var steam = WindowsSteam.Status()
     private(set) var directX12 = DirectX12State.missing { didSet { if directX12.logText != oldValue.logText { Journal.shared.note("DirectX 12", directX12.logText) } } }
     /// Какую версию DirectX требует игра. Подключает `SpeedStore`.
@@ -88,6 +89,9 @@ final class EngineStore {
     private var folders: [Int: String] = [:]
     /// Игры на Unity: им Basalt сам уменьшает картинку.
     private(set) var unityGames: Set<Int> = []
+    /// Игра, ради которой уменьшен экран, и когда. Увеличение включаем только ей: остальные рисуют в полном размере.
+    @ObservationIgnored private(set) var shrunk: (game: Int, since: Date)?
+    @ObservationIgnored private var isRestoringScreen = false
     /// Закрывать окно Steam, когда игра началась.
     private var lightensSteam = true
     /// Игра, которую отправили в Steam, и её состояние в тот момент.
@@ -156,6 +160,7 @@ final class EngineStore {
         phase = home.isReady ? .ready : .missing
         keepsGames = home.keepsGames
         history = PlayHistory(file: home.root.appending(path: "played.json"))
+        advisor = Advisor(file: home.root.appending(path: "advice.json"))
         // Basalt закрыли посреди загрузки: предложим продолжить.
         if phase == .missing, let left = installer.unfinished, left.received < left.total { phase = .paused(left) }
         wanted = (try? String(contentsOf: wantedFile, encoding: .utf8)).flatMap { Int($0) }
@@ -225,20 +230,38 @@ final class EngineStore {
             watch(frames: shown?.frames, isInFront: shown != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == shown?.pid)
         } else {
             let sessions = await Task.detached(priority: .utility) { control.takeSessions() }.value
-            for session in sessions { record(session) }
+            for session in sessions { record(session, settings: settings, game: games.first { folders[$0.id]?.lowercased() == session.folder }) }
+            restoreScreen(status)
         }
         // Список держим свежим: игру могут запустить и из окна Steam.
         if let settings, !games.isEmpty { control.writeGameList(options(games, settings)) }
     }
 
-    func record(_ finished: PlayedSession) {
+    /// Игры нет и никто не открывается: возвращаем играм настоящий экран. Срабатывает и после вылета, и если Basalt закрывали.
+    private func restoreScreen(_ status: WindowsSteam.Status) {
+        guard !isRestoringScreen, starting == nil, status.isRunning, shrunk.map({ Date().timeIntervalSince($0.since) > 20 }) ?? true, control.hasSmallScreen else { return }
+        (isRestoringScreen, shrunk) = (true, nil)
+        let control = control
+        Task {
+            await control.setScreen(nil)
+            isRestoringScreen = false
+        }
+    }
+
+    func record(_ finished: PlayedSession, settings: Settings? = nil, game: Game? = nil) {
         var session = finished
         session.trace.limit = modes[session.folder]?.split(separator: " ").first { $0.hasPrefix("fps=") }.flatMap { Int($0.dropFirst(4)) }
         Journal.shared.note("игра", "\(number(session.folder)): \(session.seconds) с, FPS \(session.fps.map(String.init) ?? "не измерен"), медленных \(Int(session.slowShare * 100))%")
         if let note = session.trace.note { Journal.shared.note("игра", "\(number(session.folder)): \(note)") }
         guard let id = folders.first(where: { $0.value.lowercased() == session.folder })?.key else { return }
         Diagnostics.shared.played(id, session, mode: modes[session.folder])
-        history.add(id, seconds: session.seconds, fps: session.fps, slowShare: session.slowShare, ended: session.ended)
+        var note: Advisor.Note?
+        if let settings, let game, game.id == id {
+            let canLimit = !usesDirectX12(game, settings)
+            note = advisor.note(after: session.trace, of: id, settings: settings, canShrink: canShrink(game, settings) && !(settings.launchArguments[id] ?? "").contains("-screen-"), canLimit: canLimit)
+            if let note { Journal.shared.note("совет", "\(id): \(note.journalText)") }
+        }
+        history.add(id, seconds: session.seconds, fps: session.fps, slowShare: session.slowShare, note: note, ended: session.ended)
     }
 
     func watch(frames: Int?, isInFront: Bool, now: Date = Date()) {
@@ -802,13 +825,21 @@ final class EngineStore {
             lightensSteam = settings.lightensSteam
             control.hidesOverlay = !settings.showsOverlay
             let arguments = LaunchArguments.split(settings.launchArguments[game.id] ?? "")
+            let mode = smallerMode(game, settings)
+            shrunk = mode.map { _ in (game.id, Date()) }
             let keys = options(games, settings)
             control.writeGameList(keys)
             Journal.shared.note("игра", "\(game.id) запускаю, режим «\(folders[game.id].flatMap { keys[$0] } ?? "обычный")»")
             let control = control, folder = folders[game.id], scale = settings.speed(of: game.id).size.scale, isRunning = steam.isRunning
             let screen = NSScreen.main?.frame.size ?? CGSize(width: 1710, height: 1112)
             Task {
-                if let folder { await control.applyScale(scale, folder: folder, screen: (Int(screen.width), Int(screen.height))) }
+                if await !control.setScreen(mode), mode != nil {
+                    // Без уменьшенного экрана увеличение только отнимет кадры.
+                    shrunk = nil
+                    control.writeGameList(options(games, settings))
+                }
+                let shown = shrunk?.game == game.id ? mode : nil
+                if let folder { await control.applyScale(shown == nil ? scale : 1, folder: folder, screen: shown ?? (Int(screen.width), Int(screen.height)), always: shown != nil) }
                 control.play(game.id, arguments: arguments, isRunning: isRunning)
             }
         }
@@ -846,6 +877,29 @@ final class EngineStore {
         where app.activationPolicy == .regular && app.executableURL?.path.hasPrefix(folder) == true { app.activate() }
     }
 
+    /// Разрешения, которые умеет показать экран.
+    var screenModes: () -> [CGSize] = {
+        let all = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
+        return all.map { CGSize(width: $0.width, height: $0.height) }
+    }
+    var screenSize: () -> CGSize = { NSScreen.main?.frame.size ?? CGSize(width: 1710, height: 1112) }
+
+    /// Помогут ли игре «Баланс» и «Быстро»: увеличивать умеет только DXMT, то есть DirectX 10 и 11.
+    func canShrink(_ game: Game, _ settings: Settings) -> Bool {
+        !usesDirectX12(game, settings) && (unityGames.contains(game.id) || (requiredDirectX(game.id) ?? 0) >= 10)
+    }
+
+    /// В каком разрешении рисовать игру, чтобы MetalFX увеличил её до экрана. `nil`: игре это не подходит или человек сам задал размер.
+    func smallerMode(_ game: Game, _ settings: Settings) -> (width: Int, height: Int)? {
+        let size = settings.speed(of: game.id).size, screen = screenSize()
+        guard size != .full, canShrink(game, settings), !(settings.launchArguments[game.id] ?? "").contains("-screen-") else { return nil }
+        // Форма та же, что у экрана: иначе картинка вытянется или останутся полосы.
+        let fitting = screenModes().filter { $0.width < screen.width && abs($0.width / $0.height - screen.width / screen.height) < 0.012 }
+        let best = fitting.min { abs($0.width / screen.width - size.scale) < abs($1.width / screen.width - size.scale) }
+        guard let best, abs(best.width / screen.width - size.scale) < 0.12 else { return nil }
+        return (Int(best.width), Int(best.height))
+    }
+
     /// Ключи для движка по папкам установленных игр.
     func options(_ games: [Game], _ settings: Settings) -> [String: String] {
         var result: [String: String] = [:]
@@ -860,8 +914,11 @@ final class EngineStore {
             // Предел кадров и увеличение делает DXMT, а в режиме DirectX 12 вместо него работает D3DMetal.
             let limit = speed.frameLimit > 0 ? speed.frameLimit : settings.matchesScreen ? screenRate() : 0
             if limit > 0, !isTwelve { keys.append("fps=\(limit)") }
-            // Unity растягивает картинку сама, повторное увеличение только замедлит.
-            if speed.upscales, !isTwelve, speed.size != .full, !unityGames.contains(game.id) { keys.append(String(format: "fx=%.2f", 1 / speed.size.scale)) }
+            if shrunk?.game == game.id, let mode = smallerMode(game, settings) {
+                // Движок отбрасывает дробную часть. Чуть больше нужного, чтобы вышло ровно по экрану, а не на пиксель меньше.
+                let screen = screenSize()
+                keys.append(String(format: "fx=%.4f", max(screen.width / Double(mode.width), screen.height / Double(mode.height)) + 0.0001))
+            }
             if settings.showsFrameCounter { keys.append("hud") }
             if settings.keepsJournal || Diagnostics.level(settings) == .extended { keys.append("trace") }
             result[folder] = keys.joined(separator: " ")
@@ -895,6 +952,7 @@ final class EngineStore {
     func preview(wanted: Int?) { self.wanted = wanted }
     func endingDone() { ending = nil }
     func preview(unity: Set<Int>) { unityGames = unity }
+    func preview(shrunk game: Int?) { shrunk = game.map { ($0, Date()) } }
     #endif
 
     func showFolder() { NSWorkspace.shared.activateFileViewerSelecting([home.steam]) }

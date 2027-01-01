@@ -1,0 +1,15 @@
+[en]
+- More frames in games with DirectX 10 and 11 and in Unity games: “Balanced” and “Speed” draw a smaller picture, and the Mac enlarges it sharply with MetalFX. CASE: Animatronics went from 49 to 57 FPS on a MacBook Air M2
+- These buttons now appear for more games, not only for those made with Unity
+- Advice after you play: if the cause of a slowdown is clear, Basalt suggests one change with one button and tells you next time whether it helped
+- Start games from Basalt, not from the Steam window, for the smaller picture to work
+[ru]
+- Больше кадров в играх на DirectX 10 и 11 и в играх на Unity: «Баланс» и «Быстро» рисуют картинку меньше, а Mac чётко увеличивает её через MetalFX. В CASE: Animatronics на MacBook Air M2 стало 57 FPS вместо 49
+- Эти кнопки появились у большего числа игр, а не только у игр на Unity
+- Советы после игры: если ясно, что её тормозило, Basalt предложит одно изменение одной кнопкой, а в следующий раз скажет, помогло ли
+- Чтобы уменьшение работало, запускай игры из Basalt, а не из окна Steam
+[de]
+- Mehr Bilder in Spielen mit DirectX 10 und 11 und in Unity-Spielen: „Ausgewogen“ und „Tempo“ zeichnen ein kleineres Bild, und der Mac vergrößert es scharf mit MetalFX. CASE: Animatronics kommt auf einem MacBook Air M2 auf 57 statt 49 FPS
+- Diese Tasten gibt es jetzt bei mehr Spielen, nicht nur bei denen mit Unity
+- Tipps nach dem Spielen: Ist klar, was gebremst hat, schlägt Basalt eine Änderung mit einer Taste vor und sagt beim nächsten Mal, ob sie geholfen hat
+- Starte Spiele aus Basalt und nicht aus dem Steam-Fenster, damit das kleinere Bild funktioniert

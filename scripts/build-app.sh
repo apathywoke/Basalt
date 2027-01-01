@@ -32,6 +32,7 @@ profile=(); [[ -n "${BASALT_PROFILE:-}" ]] && profile=(-DBASALT_PROFILE Engine/p
 clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -Wall -Werror -fvisibility=hidden -dynamiclib -lobjc $profile \
   -o "$app/Contents/Resources/libmetalbridge.dylib" Engine/metalbridge.c Engine/fastx87.c Engine/lowgl.c Engine/quickcalls.c
 codesign --force --sign - "$app/Contents/Resources/libmetalbridge.dylib"
+python3 -I Engine/tests/winlink.py Engine/screen.c "$app/Contents/Resources/screen.exe" -iquote Engine/tests
 # Режим DirectX 12: ntdll из Wine 11.23 с правкой wine-d3dmetal.patch (LGPL 2.1). Файлов Apple в приложении нет, только текст
 # её лицензии: с ним соглашаются до загрузки.
 mkdir "$app/Contents/Resources/dx12"
