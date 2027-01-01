@@ -1,0 +1,15 @@
+[en]
+- Getting started is simpler: one button installs Steam, then you sign in and your games appear
+- Basalt now tells the real download size, about 800 MB including Steam's own updates, and shows how far Steam's update has come
+- Setup files that are no longer needed are removed, which saves 260 MB on new installs
+- Error messages during setup now say what to do next
+[ru]
+- Начать стало проще: одна кнопка ставит Steam, потом вход, и игры появляются
+- Basalt называет настоящий размер загрузки, около 800 МБ вместе с обновлениями самого Steam, и показывает, сколько Steam уже скачал
+- Ненужные после установки файлы удаляются: новая установка занимает на 260 МБ меньше
+- Сообщения об ошибках при установке говорят, что делать дальше
+[de]
+- Der Einstieg ist einfacher: Ein Knopf installiert Steam, dann meldest du dich an und deine Spiele erscheinen
+- Basalt nennt die echte Downloadgröße, etwa 800 MB mit den Updates von Steam selbst, und zeigt, wie weit das Steam-Update ist
+- Nicht mehr benötigte Installationsdateien werden gelöscht, neue Installationen brauchen 260 MB weniger
+- Fehlermeldungen bei der Installation sagen jetzt, was zu tun ist

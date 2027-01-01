@@ -478,7 +478,12 @@ case "first":
     steam.showWindow(isRunning: false)
     let page = home.steam.appending(path: "logs/steamui_login.txt")
     func waits() -> Bool { (try? String(contentsOf: page, encoding: .utf8))?.contains("WaitingForCredentials") == true }
-    for _ in 0..<200 where !waits() { try await Task.sleep(for: .seconds(1)) }
+    var seen: [Int64] = []
+    for _ in 0..<260 where !waits() {
+        if let now = steam.status().update, now.received != seen.last { seen.append(now.received) }
+        try await Task.sleep(for: .seconds(1))
+    }
+    check("ход обновления Steam виден, отметок \(seen.count)", seen.count > 5)
     let copies = steam.commands().filter { $0.1.lowercased().hasPrefix("c:\\program files (x86)\\steam\\steam.exe") }.count
     check("Steam дошёл до окна входа, \(time()), копий: \(copies)", copies == 1 && waits() && steam.status().isRunning && !steam.status().hasSavedLogin)
     try await Task.sleep(for: .seconds(8))
