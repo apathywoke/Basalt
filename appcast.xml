@@ -3,6 +3,40 @@
 <channel>
 <title>Basalt</title>
 <item>
+<title>0.1.27</title>
+<pubDate>Fri, 01 Jan 2027 20:29:04 GMT</pubDate>
+<sparkle:version>127</sparkle:version>
+<sparkle:shortVersionString>0.1.27</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<description sparkle:format="plain-text"><![CDATA[
+[en]
+- Choose how to remove a Windows game: only the game, with saves and settings kept, or everything. Saves go to the Trash, so you can get them back. Copies in the Steam cloud stay
+- Basalt cleans up empty folders and temporary files that Steam leaves behind
+- Fixed: “Balanced” and “Speed” now also work in games that switched themselves back to the full size, such as No, I'm not a Human. Before, such games could even get slower
+- If a game still ignores the smaller size, Basalt notices and stops enlarging it
+- New in the game settings: how to open the game. Full screen, borderless window or window for Unity games, full screen or window for games on Valve engines and Unreal
+- “Balanced” and “Speed” also appear for older Unity games such as INSIDE
+- Advice after you play is more accurate: Basalt now notices when a game took most of the memory, and no longer mistakes a fast menu for a jumpy frame rate
+[ru]
+- При удалении игры для Windows можно выбрать: только игру, а сохранения и настройки останутся, или начисто. Сохранения уходят в Корзину, оттуда их можно вернуть. Копии в облаке Steam остаются
+- Basalt убирает пустые папки и временные файлы, которые остаются после Steam
+- Исправлено: «Баланс» и «Быстро» работают и в играх, которые сами возвращали себе полный размер, например в No, I'm not a Human. Раньше такие игры могли даже замедлиться
+- Если игра всё равно не слушается, Basalt это заметит и перестанет её увеличивать
+- Новое в настройках игры: как её открывать. Весь экран, окно во весь экран или в окне для игр на Unity, весь экран или в окне для игр на движках Valve и Unreal
+- «Баланс» и «Быстро» появились и у старых игр на Unity, например у INSIDE
+- Советы после игры стали точнее: Basalt замечает, когда игра заняла почти всю память, и больше не принимает быстрое меню за скачки кадров
+[de]
+- Beim Entfernen eines Windows-Spiels hast du die Wahl: nur das Spiel, Spielstände und Einstellungen bleiben, oder alles. Spielstände kommen in den Papierkorb und lassen sich zurückholen. Kopien in der Steam-Cloud bleiben
+- Basalt räumt leere Ordner und temporäre Dateien weg, die Steam zurücklässt
+- Behoben: „Ausgewogen“ und „Tempo“ wirken jetzt auch in Spielen, die sich selbst auf volle Größe zurückgestellt haben, zum Beispiel No, I'm not a Human. Bisher konnten solche Spiele sogar langsamer werden
+- Hält sich ein Spiel trotzdem nicht an die kleinere Größe, merkt Basalt das und vergrößert es nicht mehr
+- Neu in den Spieleinstellungen: wie das Spiel geöffnet wird. Vollbild, randloses Fenster oder Fenster bei Unity-Spielen, Vollbild oder Fenster bei Spielen mit Valve-Engines und Unreal
+- „Ausgewogen“ und „Tempo“ gibt es jetzt auch bei älteren Unity-Spielen wie INSIDE
+- Die Tipps nach dem Spielen sind genauer: Basalt merkt, wenn ein Spiel fast den ganzen Speicher belegt hat, und hält ein schnelles Menü nicht mehr für eine schwankende Bildrate
+]]></description>
+<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.27/Basalt-0.1.27.zip" length="4710615" type="application/octet-stream" sparkle:edSignature="QBzTZ5ecbe4vJus31gbmRfrl2Zaq1l9mr9ErR0mShpqG+dFHdx9zjHgsPZRp8E9OvwllPwGYc3zPyD314USrBw=="/>
+</item>
+<item>
 <title>0.1.25</title>
 <pubDate>Fri, 01 Jan 2027 18:05:38 GMT</pubDate>
 <sparkle:version>125</sparkle:version>
@@ -114,52 +148,9 @@
 ]]></description>
 <enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.22/Basalt-0.1.22.zip" length="4587660" type="application/octet-stream" sparkle:edSignature="FXaGTgBrmpgshPWoGf6Wi5SjbynOqXsovBXOLjGfXVUbKz8lFg+aIAcP+L/4cM9siTUIQkvfYlz/5B4+PI2YCw=="/>
 </item>
-<item>
-<title>0.1.21</title>
-<pubDate>Thu, 31 Dec 2026 16:08:32 GMT</pubDate>
-<sparkle:version>121</sparkle:version>
-<sparkle:shortVersionString>0.1.21</sparkle:shortVersionString>
-<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-<description sparkle:format="plain-text"><![CDATA[
-[en]
-- Downloads: pause and continue Windows games right in Basalt, with progress, speed and time left
-- Click Install on a Windows game: Steam is set up first, the game follows after you sign in
-- Quit a Windows game from its page. Basalt also tells you when it stops responding
-- A game crashed? Basalt says so and helps you save a report
-- A notification when a game you install from Basalt has downloaded
-- Covers show good, fair or low performance instead of a guessed FPS. The real FPS appears after you play
-- One search for the whole library, with more results
-- The big picture on the home screen first offers games you can play right away
-- Fixed: older games that need 800×600 or 1024×768 now start, GTA: San Andreas among them
-- Fixed: if the Steam sign-in window does not appear, Basalt opens Steam again by itself
-[ru]
-- Загрузки: пауза и продолжение игр Windows прямо в Basalt, видны проценты, скорость и оставшееся время
-- Нажми «Установить» у игры для Windows: сначала поставится Steam, а после входа и сама игра
-- Игру для Windows можно завершить с её страницы. Если она зависнет, Basalt об этом скажет
-- Игра закрылась из-за ошибки? Basalt скажет об этом и поможет сохранить отчёт
-- Basalt сообщит, когда скачается игра, которую ты ставишь через него
-- На обложках вместо примерного FPS оценка: хорошая, нормальная или низкая производительность. Настоящий FPS видно после игры
-- Поиск теперь один на всю библиотеку и находит больше
-- Большая картинка на главной сначала предлагает то, во что можно играть сразу
-- Исправлено: старые игры, которым нужно разрешение 800×600 или 1024×768, теперь запускаются, например GTA: San Andreas
-- Исправлено: если окно входа в Steam не появилось, Basalt сам откроет Steam ещё раз
-[de]
-- Downloads: Windows-Spiele direkt in Basalt pausieren und fortsetzen, mit Fortschritt, Tempo und Restzeit
-- Klick bei einem Windows-Spiel auf „Installieren“: Erst kommt Steam, nach der Anmeldung das Spiel
-- Windows-Spiele lassen sich auf ihrer Seite beenden. Reagiert eins nicht mehr, sagt Basalt Bescheid
-- Spiel abgestürzt? Basalt zeigt es an und hilft dir, einen Bericht zu speichern
-- Mitteilung, wenn ein über Basalt installiertes Spiel fertig geladen ist
-- Cover zeigen gute, mittlere oder geringe Leistung statt geschätzter FPS. Die echten FPS siehst du nach dem Spielen
-- Eine Suche für die ganze Bibliothek, mit mehr Treffern
-- Das große Bild auf der Startseite zeigt zuerst Spiele, die du sofort starten kannst
-- Behoben: Ältere Spiele, die 800×600 oder 1024×768 brauchen, starten jetzt, zum Beispiel GTA: San Andreas
-- Behoben: Fehlt das Anmeldefenster von Steam, öffnet Basalt Steam von selbst neu
-]]></description>
-<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.21/Basalt-0.1.21.zip" length="4420488" type="application/octet-stream" sparkle:edSignature="hRCOq0BuCdxZ3QaPDB6n24mvrtO8/jr02skUsbp0Ygl7rkcTVl6NkZ3H+/ds3UaRhSNK+XERYP+WIOKu9I5RAA=="/>
-</item>
 </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 6p+KmrmlEoob/tLZj+oGOrdp1E+h1EkSLkoP5dxxbfLzYFomnHxsEctJF23xRBtPs6sbJaJ0Ij12ZYSbXv/oCw==
-length: 14553
+edSignature: XMjbSgRjlMLEe8O0qFMFixjKlSM67lg4+oL5ORxEteMeUnAvds2xuG5vxsXjQP3m9nzA88T1dwRxWFuxz/W/DA==
+length: 14834
 -->
