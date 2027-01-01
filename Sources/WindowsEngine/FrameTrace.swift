@@ -52,12 +52,16 @@ public struct FrameTrace: Equatable, Sendable {
     /// Предел, который выбрал сам человек: ровные 30 кадров тогда не беда.
     public var limit: Int?
 
+    /// Каждое замирание дольше четверти секунды и его причина.
+    public let freezes: [Freeze]
+
     /// Какого размера картинка уходила на экран под конец игры, например 1710×1112. У игр на DirectX 9 не знаем.
     public let picture: String?
 
     public init(text: String) {
         let lines = text.split(whereSeparator: \.isNewline)
         samples = lines.compactMap(FrameSample.init)
+        freezes = lines.compactMap(Freeze.init)
         picture = lines.last { $0.hasPrefix("size\t") }.map { $0.split(separator: "\t").dropFirst().joined(separator: "×") }
     }
 

@@ -13,6 +13,7 @@ struct DiagnosticRecord: Codable, Equatable {
         var hitches: Int?
         var reasons: [String: Int]?
         var samples: [FrameSample]?
+        var freezes: [Freeze]?
         var mode: String?
         var exitCodes: [Int]?
         var screen: String?
@@ -105,6 +106,7 @@ final class Diagnostics {
             details.hitches = trace.samples.isEmpty ? nil : trace.hitches
             details.reasons = trace.samples.isEmpty ? nil : Dictionary(uniqueKeysWithValues: trace.reasons.map { ($0.key.rawValue, $0.value) })
             details.samples = trace.samples.isEmpty ? nil : trace.shortened()
+            details.freezes = trace.freezes.isEmpty ? nil : Array(trace.freezes.sorted { $0.length > $1.length }.prefix(20))
             details.mode = mode
             record.details = details
         }

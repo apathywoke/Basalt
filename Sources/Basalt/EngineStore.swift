@@ -302,6 +302,7 @@ final class EngineStore {
         var session = finished
         session.trace.limit = modes[session.folder]?.split(separator: " ").first { $0.hasPrefix("fps=") }.flatMap { Int($0.dropFirst(4)) }
         Journal.shared.note("игра", "\(number(session.folder)): \(session.seconds) с, FPS \(session.fps.map(String.init) ?? "не измерен"), медленных \(Int(session.slowShare * 100))%")
+        if let note = session.trace.freezeNote { Journal.shared.note("игра", "\(number(session.folder)): \(note)") }
         if let note = session.trace.note { Journal.shared.note("игра", "\(number(session.folder)): \(note)") }
         guard let id = folders.first(where: { $0.value.lowercased() == session.folder })?.key else { return }
         Diagnostics.shared.played(id, session, mode: modes[session.folder])

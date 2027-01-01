@@ -46,6 +46,15 @@ rm -rf $tmp/Played
 BASALT_GAMES=$tmp/games.txt WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DXMT_LOG_PATH=$tmp DYLD_INSERT_LIBRARIES=$tmp/worst.dylib "$base/Engine/wine/bin/wine" $tmp/launch.exe > /dev/null 2>&1
 shown=$(cat $tmp/Played/*.txt 2>/dev/null | awk -F'\t' '{print int($5 * 1000 / $4 + 0.5)}')
 if (( ${shown:-0} >= 28 && ${shown:-0} <= 33 )); then echo "OK     предел 30 кадров без помощи macOS: $shown"; else echo "ОШИБКА предел 30 кадров без помощи macOS: ${shown:-нет кадров}"; failed=1; fi
+# Замирания: сцена замирает нарочно четыре раза, и у каждого раза своя причина. Файл пишем мимо кеша, иначе диск не понадобится.
+python3 "$here/winlink.py" "$here/d3d11.c" "$game/t.exe" -DFREEZE -DLENGTH=13 2>/dev/null; rm -rf $tmp/Played; printf 'BasaltTest\ttrace\n' > $tmp/games.txt
+python3 -c 'import fcntl, os, sys
+f = os.open(sys.argv[1], os.O_CREAT | os.O_WRONLY); fcntl.fcntl(f, 48, 1); part = os.urandom(1 << 24)
+for _ in range(40): os.write(f, part)' "$game/big.bin"
+BASALT_GAMES=$tmp/games.txt WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DXMT_LOG_PATH=$tmp DXMT_SHADER_CACHE_PATH=$tmp DYLD_INSERT_LIBRARIES="${BASALT_BRIDGE:-$base/Engine/libmetalbridge.dylib}" "$base/Engine/wine/bin/wine" 'C:\steamapps\common\BasaltTest\t.exe' > $tmp/out.txt 2>/dev/null
+found=$(cat $tmp/Played/*.trace 2>/dev/null | awk -F'\t' '$1=="freeze" {n++; if (n==1 && $4>500 && $5<50) a++; if (n==2 && $7>=500) a++; if (n==3 && $6>=50 && $5*3>=$3) a++; if (n==4 && $4<200 && $5<50 && $7<50) a++} END {print n "/" a}')
+if [[ "$found" = 4/4 ]]; then echo "OK     замирания: счёт, диск, шейдеры и ожидание различаются"; else echo "ОШИБКА замирания: $found"; cat $tmp/Played/*.trace 2>/dev/null; failed=1; fi
+rm -f "$game/big.bin"
 rm -f "$game/t.exe"; rmdir "$game" "${game:h}" "${game:h:h}" 2>/dev/null
 export BASALT_X87=1
 try "математика D3DX" d3dx.c "--32 -march=pentium4"

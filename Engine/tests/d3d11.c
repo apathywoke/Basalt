@@ -1,7 +1,8 @@
 // console
 // Проверка Direct3D 11: устройство, шейдеры, константы, вывод в окно. Печатает видеокарту и кадры в секунду.
-// import: kernel32.dll GetStdHandle WriteFile ExitProcess QueryPerformanceCounter QueryPerformanceFrequency GetModuleHandleA
+// import: kernel32.dll GetStdHandle WriteFile ExitProcess QueryPerformanceCounter QueryPerformanceFrequency GetModuleHandleA Sleep CreateFileA ReadFile VirtualAlloc
 // import: user32.dll wsprintfA RegisterClassA CreateWindowExA DefWindowProcA PeekMessageA DispatchMessageA AdjustWindowRect
+// С ключом FREEZE картинка четыре раза замирает, каждый раз по своей причине: счёт, диск, новые шейдеры, ожидание.
 // import: d3d11.dll D3D11CreateDeviceAndSwapChain
 // import: d3dcompiler_47.dll D3DCompile
 #include "win.h"
@@ -14,6 +15,9 @@ typedef struct { u32 w, h, num, den, format, order, scaling, samples, quality, u
 API int W D3D11CreateDeviceAndSwapChain(ptr, u32, ptr, u32, const u32 *, u32, u32, const SWAPDESC *, ptr *, ptr *, u32 *, ptr *);
 API int W D3DCompile(const char *, uptr, const char *, ptr, ptr, const char *, const char *, u32, u32, ptr *, ptr *);
 #define CALL(object, index, ret, ...) ((ret (W *)(ptr, ##__VA_ARGS__))(*(ptr **)(object))[index])
+#ifndef LENGTH
+#define LENGTH 9
+#endif
 #define CHECK(what, expr) do { int hr_ = (expr); if (hr_ < 0) { PRINT("FAIL %s 0x%08x\r\n", what, hr_); ExitProcess(1); } } while (0)
 
 static const char shader[] =
@@ -25,6 +29,41 @@ static const char shader[] =
     "  V o; o.pos = float4(c.x + cos(a) * r, c.y + sin(a) * r * aspect, 0, 1);"
     "  o.color = 0.5 + 0.5 * cos(float3(0, 2, 4) + i * 0.05 + time); return o; }"
     "float4 ps(V i) : SV_Target { float n = frac(sin(dot(i.pos.xy, float2(12.99, 78.23))) * 43758.5); return float4(i.color * (0.8 + 0.2 * n), 1); }";
+
+#ifdef FREEZE
+API void W Sleep(u32); API ptr W CreateFileA(const char *, u32, u32, ptr, u32, u32, ptr); API int W ReadFile(ptr, ptr, u32, u32 *, ptr); API ptr W VirtualAlloc(ptr, uptr, u32, u32);
+#define MANY 50
+static ptr fresh[MANY];
+// Каждый раз новые: готовые лежали бы в кеше.
+static void prepare(void) {
+    static char text[3000];
+    i64 salt; QueryPerformanceCounter(&salt);
+    for (int i = 0; i < MANY; i++) {
+        ptr errors = 0;
+        wsprintfA(text, "float4 ps(float4 p : SV_Position, float3 c : COLOR) : SV_Target { float s = %u.0 + %d; float3 v = c; for (int i = 0; i < 24; i++) { v = frac(sin(v * s + i) * (43.5 + i)); if (v.x > 0.5) v = v.yzx * %d.5; else v += cos(v.zxy * i); } return float4(v, 1); }", (u32)salt % 100000, i, i + 2);
+        uptr length = 0; while (text[length]) length++;
+        if (D3DCompile(text, length, "fresh", 0, 0, "ps", "ps_5_0", 0, 0, &fresh[i], &errors) < 0) { PRINT("FAIL fresh %s\r\n", errors ? CALL(errors, 3, const char *)(errors) : "?"); ExitProcess(1); }
+    }
+}
+static void freeze(int kind, ptr device, ptr context) {
+    double since = now();
+    if (kind == 0) { volatile double x = 1; while (now() - since < 0.7) for (int i = 0; i < 1000; i++) x = x * 1.0000001; }
+    if (kind == 1) {
+        ptr file = CreateFileA("C:\\steamapps\\common\\BasaltTest\\big.bin", 0x80000000, 1, 0, 3, 0, 0), space = VirtualAlloc(0, 1 << 24, 0x3000, 4);
+        u32 got = 1; u64 all = 0;
+        while (got && ReadFile(file, space, 1 << 24, &got, 0)) all += got;
+        PRINT("read %u MB\r\n", (u32)(all >> 20));
+    }
+    if (kind == 2) for (int i = 0; i < MANY; i++) {
+        ptr ps = 0;
+        CALL(device, 15, int, ptr, uptr, ptr, ptr *)(device, CALL(fresh[i], 3, ptr)(fresh[i]), CALL(fresh[i], 4, uptr)(fresh[i]), 0, &ps);
+        CALL(context, 9, void, ptr, ptr, u32)(context, ps, 0, 0);
+        CALL(context, 21, void, u32, u32, u32, u32)(context, 3, 1, 0, 0);
+    }
+    if (kind == 3) Sleep(700);
+    PRINT("freeze %d: %d ms\r\n", kind, (int)((now() - since) * 1000));
+}
+#endif
 
 static ptr compile(const char *entry, const char *profile) {
     ptr code = 0, errors = 0;
@@ -56,6 +95,10 @@ void start(void) {
     CHECK("constants", CALL(device, 3, int, const u32 *, ptr, ptr *)(device, buffer, 0, &constants));
     PRINT("OK device, feature level 0x%x\r\n", level);
 
+#ifdef FREEZE
+    prepare();
+    int frozen = 0;
+#endif
     double begin = now(), mark = begin;
     int frames = 0, total = 0, vsync = 0;
     for (;;) {
@@ -66,7 +109,7 @@ void start(void) {
             PRINT("fps %d vsync %d\r\n", (int)(frames / (t - mark) + 0.5), vsync);
             mark = t, frames = 0;
             if (t - begin > 5) vsync = 1;       // сначала без ограничения, потом с синхронизацией
-            if (t - begin > 9) break;
+            if (t - begin > LENGTH) break;
         }
         float data[4] = {(float)(t - begin), 1280.0f / 720.0f};
         CALL(context, 48, void, ptr, u32, ptr, const void *, u32, u32)(context, constants, 0, 0, data, 0, 0);
@@ -79,6 +122,10 @@ void start(void) {
         CALL(context, 9, void, ptr, ptr, u32)(context, ps, 0, 0);
         CALL(context, 7, void, u32, u32, ptr *)(context, 0, 1, &constants);
         CALL(context, 21, void, u32, u32, u32, u32)(context, 3, 1000, 0, 0);
+#ifdef FREEZE
+        if (frozen < 4 && t - begin > 2 + frozen * 1.5) freeze(frozen++, device, context);
+        vsync = 1;
+#endif
         CHECK("present", CALL(chain, 8, int, u32, u32)(chain, vsync, 0));
         frames++, total++;
     }

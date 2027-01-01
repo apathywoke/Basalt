@@ -22,6 +22,7 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
+#include <libproc.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <CoreGraphics/CGGeometry.h>
@@ -798,7 +799,106 @@ static char played_folder[300], played_file[1200];
 static _Atomic unsigned frames_shown;
 static _Atomic uint64_t frame_moment, longest_gap;      // в тиках mach
 
+static int traces;
+
+// Отчего замерла картинка. Пока идёт запись, раз в 100 мс на кадре запоминаем счётчики. Если кадр держался дольше четверти секунды,
+// разница между ними и есть всё, что случилось за это время. Строки пишет write_trace, разбирает Freeze.swift.
+typedef struct { uint64_t moment, spent, graphics, read, unpacked, returned; int64_t memory; unsigned shaders; } STAGE;
+#define FREEZES 32
+static STAGE freezes[FREEZES];                   // moment здесь длина кадра в наносекундах
+static _Atomic unsigned freezes_seen, freezes_told;
+static _Atomic uint64_t graphics_spent, graphics_since;
+static _Atomic unsigned graphics_busy, shaders_made;
+
+// Сколько времени хоть один поток готовил шейдеры. Замков нет: игру могут остановить посреди вызова, и замок остался бы закрытым.
+static void begin_graphics(void) {
+    if (!atomic_fetch_add(&graphics_busy, 1)) atomic_store(&graphics_since, clock_gettime_nsec_np(CLOCK_UPTIME_RAW));
+}
+static void end_graphics(void) {
+    uint64_t since = atomic_load(&graphics_since), now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (atomic_fetch_sub(&graphics_busy, 1) == 1 && now > since) atomic_fetch_add(&graphics_spent, now - since);
+    atomic_fetch_add_explicit(&shaders_made, 1, memory_order_relaxed);
+}
+
+static id (*original_library)(id, SEL, id, id *), (*original_render)(id, SEL, id, unsigned long, id *, id *), (*original_compute)(id, SEL, id, unsigned long, id *, id *);
+static id make_library(id self, SEL command, id data, id *error) {
+    begin_graphics();
+    id result = original_library(self, command, data, error);
+    end_graphics();
+    return result;
+}
+static id make_render(id self, SEL command, id about, unsigned long options, id *reflection, id *error) {
+    begin_graphics();
+    id result = original_render(self, command, about, options, reflection, error);
+    end_graphics();
+    return result;
+}
+static id make_compute(id self, SEL command, id about, unsigned long options, id *reflection, id *error) {
+    begin_graphics();
+    id result = original_compute(self, command, about, options, reflection, error);
+    end_graphics();
+    return result;
+}
+
+// Класс видеокарты у каждого Mac свой, поэтому узнаём его у первого кадра.
+static void watch_shaders(id layer) {
+    static _Atomic int done;
+    if (atomic_exchange(&done, 1)) return;
+    id device = ((id (*)(id, SEL))objc_msgSend)(layer, sel_registerName("device"));
+    Class class = device ? object_getClass(device) : NULL;
+    struct { const char *name; IMP new; void *original; } calls[] = {
+        {"newLibraryWithData:error:", (IMP)make_library, &original_library},
+        {"newRenderPipelineStateWithDescriptor:options:reflection:error:", (IMP)make_render, &original_render},
+        {"newComputePipelineStateWithDescriptor:options:reflection:error:", (IMP)make_compute, &original_compute},
+    };
+    for (int i = 0; class && i < 3; i++) {
+        Method method = class_getInstanceMethod(class, sel_registerName(calls[i].name));
+        if (!method) continue;
+        *(IMP *)calls[i].original = method_getImplementation(method);
+        method_setImplementation(method, calls[i].new);
+    }
+}
+
+static void read_stage(STAGE *stage) {
+    static mach_port_t host;
+    if (!host) host = mach_host_self();
+    struct rusage_info_v2 own = {0};
+    proc_pid_rusage(getpid(), RUSAGE_INFO_V2, (rusage_info_t *)&own);
+    struct rusage use;
+    getrusage(RUSAGE_SELF, &use);
+    vm_statistics64_data_t pages = {0};
+    mach_msg_type_number_t size = HOST_VM_INFO64_COUNT;
+    host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&pages, &size);
+    uint64_t since = atomic_load(&graphics_since), now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), running = atomic_load(&graphics_busy) && now > since ? now - since : 0;
+    *stage = (STAGE){.moment = now, .spent = (use.ru_utime.tv_sec + use.ru_stime.tv_sec) * 1000000000ull + (use.ru_utime.tv_usec + use.ru_stime.tv_usec) * 1000ull,
+        .graphics = atomic_load(&graphics_spent) + running, .read = own.ri_diskio_bytesread, .unpacked = pages.decompressions * vm_kernel_page_size,
+        .returned = pages.swapins * vm_kernel_page_size, .memory = (int64_t)own.ri_phys_footprint, .shaders = atomic_load_explicit(&shaders_made, memory_order_relaxed)};
+}
+
+static void note_freeze(void) {
+    static atomic_flag busy = ATOMIC_FLAG_INIT;
+    static STAGE last;
+    static uint64_t shown;
+    if (atomic_flag_test_and_set(&busy)) return;
+    uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), gap = shown ? now - shown : 0;
+    shown = now;
+    if (!last.moment || now - last.moment > 100000000) {
+        STAGE fresh;
+        read_stage(&fresh);
+        unsigned seen = atomic_load(&freezes_seen);
+        if (gap > 250000000 && last.moment && seen - atomic_load(&freezes_told) < FREEZES) {
+            freezes[seen % FREEZES] = (STAGE){.moment = gap, .spent = fresh.spent - last.spent, .graphics = fresh.graphics > last.graphics ? fresh.graphics - last.graphics : 0,
+                .read = fresh.read - last.read, .unpacked = fresh.unpacked - last.unpacked, .returned = fresh.returned - last.returned,
+                .memory = fresh.memory - last.memory, .shaders = fresh.shaders - last.shaders};
+            atomic_store(&freezes_seen, seen + 1);
+        }
+        last = fresh;
+    }
+    atomic_flag_clear(&busy);
+}
+
 static void note_frame(void) {
+    if (traces) note_freeze();
     uint64_t now = mach_absolute_time(), before = atomic_exchange_explicit(&frame_moment, now, memory_order_relaxed);
     atomic_fetch_add_explicit(&frames_shown, 1, memory_order_relaxed);
     if (before && now > before && now - before > atomic_load_explicit(&longest_gap, memory_order_relaxed)) atomic_store_explicit(&longest_gap, now - before, memory_order_relaxed);
@@ -824,7 +924,6 @@ static void flush_buffer(id self, SEL command) {
     mach_wait_until(next);
 }
 
-static int traces;
 static _Atomic uint64_t picture;                 // размер картинки, который уходит на экран: ширина << 32 | высота
 
 // DirectX 10, 11 и Vulkan берут место для кадра здесь. DXMT предел знает, но только просит macOS показывать кадры реже, а та
@@ -838,6 +937,7 @@ static id next_drawable(id self, SEL command) {
         // Опоздала меньше чем на кадр: срок не сдвигаем, иначе в среднем кадров вышло бы меньше предела.
         next = next && now - next < length ? next + length : now + length;
     }
+    if (traces) watch_shaders(self);
     note_frame();
     if (traces && atomic_load_explicit(&frames_shown, memory_order_relaxed) % 256 == 1) {
         CGSize size = ((CGSize (*)(id, SEL))objc_msgSend)(self, sel_registerName("drawableSize"));
@@ -943,6 +1043,13 @@ static void write_trace(uint64_t now, uint64_t second, unsigned frames, uint64_t
             static uint64_t told;
             uint64_t size = atomic_load_explicit(&picture, memory_order_relaxed);
             if (size != told) fprintf(file, "size\t%u\t%u\n", (unsigned)(size >> 32), (unsigned)size), told = size;
+            // Замирания: freeze, секунда (с точностью до отрезка), длина, процессор игры, подготовка шейдеров (всё в мс), сколько их было,
+            // прочитано с диска, распаковано памяти, возвращено из файла подкачки, прибавила память игры (всё в МБ).
+            for (unsigned told_freezes = atomic_load(&freezes_told); told_freezes != atomic_load(&freezes_seen); atomic_store(&freezes_told, ++told_freezes)) {
+                STAGE f = freezes[told_freezes % FREEZES];
+                fprintf(file, "freeze\t%llu\t%llu\t%llu\t%llu\t%u\t%llu\t%llu\t%llu\t%lld\n", second, f.moment / 1000000, f.spent / 1000000, f.graphics / 1000000,
+                        f.shaders, f.read >> 20, f.unpacked >> 20, f.returned >> 20, f.memory / 1048576);
+            }
             fprintf(file, "%llu\t%u\t%llu\t%llu\t%llu\t%d\t%llu\t%llu\t%llu\t%d\t%ld\t%d\t%d\n", second, frames, active / 1000000,
                     gap * base.numer / base.denom / 1000000, now > before ? (worked - spent) * 100 / (now - before) : 0, busiest_thread(),
                     ran + idle > all ? (ran - busy) * 100 / (ran + idle - all) : 0, (uint64_t)memory.phys_footprint >> 20, (uint64_t)swap.xsu_used >> 20,
