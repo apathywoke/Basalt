@@ -341,6 +341,32 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         check("выбор о памяти сохраняется, а по умолчанию проверка включена", saved?.checksMemory == false && Settings().checksMemory)
     }
 
+    /// Последние запуски на странице игры и ровные края логотипов.
+    private static func checkSessions(_ check: (String, Bool) -> Void) {
+        let folder = URL.temporaryDirectory.appending(path: "sessions-\(UUID().uuidString)"), file = folder.appending(path: "played.json"), now = Date()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Так выглядел файл до 0.1.29: запуск один.
+        try? JSONEncoder().encode([1: PlayHistory.Record(fps: 43, seconds: 400, ended: now - 9000)]).write(to: file)
+        let history = PlayHistory(file: file)
+        check("прошлый запуск виден и после обновления", history.sessions(of: 1).map(\.fps) == [43])
+        guard let facts = PlayFacts(FrameTrace(text: (4...13).map { "\($0 * 10)\t400\t10000\t20\t90\t30\t25\t900\t1000\t1\t0\t0\t97" }.joined(separator: "\n"))) else { return check("замер для проверки", false) }
+        for step in 1...25 { history.add(1, seconds: 100 + step, fps: 50, note: step == 25 ? .advice(.smaller, facts) : nil, ended: now - 3000 + Double(step)) }
+        history.add(1, seconds: 30, fps: 10, ended: now)
+        let again = PlayHistory(file: file)
+        check("помним 20 последних, новые первыми, короткие не в счёт", again.sessions(of: 1).count == 20 && again.sessions(of: 1).first?.seconds == 125)
+        check("совет переживает перезапуск", again.log.notes[1] == .advice(.smaller, facts))
+        again.clearNote(1)
+        check("принятый совет больше не показываем", PlayHistory(file: file).log.notes[1] == nil)
+        guard let canvas = CGContext(data: nil, width: 100, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        canvas.setFillColor(.white)
+        canvas.fill(CGRect(x: 30, y: 10, width: 40, height: 20))
+        let trimmed = canvas.makeImage().map(ArtworkLoader.trim)
+        check("у логотипа отрезаны пустые поля", trimmed?.width == 40 && trimmed?.height == 20)
+        canvas.clear(CGRect(x: 0, y: 0, width: 100, height: 60))
+        check("пустую картинку не портим", canvas.makeImage().map(ArtworkLoader.trim)?.width == 100)
+    }
+
     /// Ожидание удаления: помнится, кончается и забывает настройки только той игры.
     private static func checkPending(_ check: (String, Bool) -> Void) {
         let home = EngineHome(root: .temporaryDirectory.appending(path: "pending-\(UUID().uuidString)")), now = Date()
@@ -1457,6 +1483,19 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                         navigator.show(.library(.all))
                         engine.play(game, games: store.games, settings: Settings())
                     }),
+                    ("runs", { navigator in
+                        guard let game = store.games.first(where: { $0.id == 489360 }), let facts = PlayFacts(FrameTrace(text: (4...13).map { "\($0 * 10)\t400\t10000\t20\t90\t30\t25\t900\t1000\t1\t0\t0\t97" }.joined(separator: "\n"))) else { return }
+                        engine.update(status: signedIn(), installs: [489360: .installed], folders: [489360: "CASE Animatronics"], sizes: [489360: 1_403_128_378])
+                        for (ago, seconds, fps, slow) in [(260_000.0, 1900, 38, 0.02), (90_000, 2520, 47, 0.09), (4000, 4300, 57, 0.01)] { engine.history.add(489360, seconds: seconds, fps: fps, slowShare: slow, note: .advice(.smaller, facts), ended: Date() - ago) }
+                        engine.history.latest = nil
+                        navigator.open(game)
+                    }),
+                    ("plain", { navigator in
+                        guard let game = store.games.first(where: { $0.id == 48000 }) else { return }
+                        preferences.launchArguments[48000] = nil
+                        engine.update(status: signedIn(), installs: [48000: .installed], folders: [48000: "Shot"], sizes: [48000: 103_683_209])
+                        navigator.options = game
+                    }),
                     ("removing", { navigator in navigator.show(.library(.all)); navigator.removing = store.games.first { $0.id == 48000 } }),
                     ("advice", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 38, seconds: 2560, ended: Date()), note: .advice(.smaller, sampleFacts(38))) }),
                     ("memory", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 31, slowShare: 0.1, seconds: 2560, ended: Date()), note: .advice(.memory, sampleFacts(31))) }),
@@ -1466,7 +1505,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 for (name, prepare) in screens where names.isEmpty || names.contains(name) {
                     let navigator = Navigator()
                     prepare(navigator)
-                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 1100, height: name == "restore" || name == "diagnostics" ? 1500 : 760))
+                    await shoot("\(name)-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 1100, height: name == "restore" || name == "diagnostics" ? 1500 : name == "runs" ? 900 : 760))
                     if name == "options" { await shoot("small-\(language.rawValue)", folder, store, preferences, navigator, size: NSSize(width: 960, height: 620)) }
                 }
             }
@@ -1660,6 +1699,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             await checkDiagnostics(check)
             checkAdvice(check)
             checkPending(check)
+            checkSessions(check)
             if let game = store.games.first(where: { $0.id == 304430 }) { checkMemory(game, check) } else { check("игра для проверки памяти", false) }
             await checkSources(store, check)
             engine.preview(EngineStore.Phase.missing)
@@ -1684,14 +1724,14 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             store.openURL = { opened.append($0.absoluteString); return true }
             navigator.open(game)
             try? await Task.sleep(for: .milliseconds(700))
-            await click(window, x: 333, y: 462)
+            await click(window, x: 333, y: 402)
             check("кнопка Mac-игры открывает Steam: \(opened)", opened == ["steam://install/\(game.id)"] || opened == ["steam://rungameid/\(game.id)"])
             if let windowsGame = store.games.first(where: { $0.id == 304430 }) {
                 navigator.open(windowsGame)
                 try? await Task.sleep(for: .milliseconds(700))
                 var actions: [EngineStore.Action] = []
                 engine.perform = { actions.append($0) }
-                await click(window, x: 333, y: 462)
+                await click(window, x: 333, y: 402)
                 check("одна кнопка: сначала ставится Steam, игра на очереди", actions == [.installEngine] && engine.wanted == windowsGame.id)
                 checkPath(store, windowsGame, check)
                 engine.preview(.ready)
@@ -1699,14 +1739,14 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 engine.perform = { actions.append($0) }
                 engine.update(status: signedIn(), installs: [:], folders: [:])
                 try? await Task.sleep(for: .milliseconds(300))
-                await click(window, x: 333, y: 462)
+                await click(window, x: 333, y: 402)
                 check("кнопка ставит игру", actions.last == .install(304430))
                 check("после «Установить» ждём Steam", engine.state(of: windowsGame) == .starting)
                 engine.update(status: signedIn(), installs: [304430: .downloading(0.1)], folders: [304430: "INSIDE"])
                 check("загрузка видна сразу", engine.state(of: windowsGame) == .downloading(0.1))
                 engine.update(status: signedIn(), installs: [304430: .installed], folders: [304430: "INSIDE"])
                 try? await Task.sleep(for: .milliseconds(300))
-                await click(window, x: 333, y: 462)
+                await click(window, x: 333, y: 402)
                 check("кнопка запускает игру", actions.last == .play(304430))
                 check("Mac-Steam при этом не трогаем", opened.count == 1)
                 try? await Task.sleep(for: .milliseconds(600))
@@ -1716,7 +1756,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 check("«Скрыть» убирает экран запуска", engine.launch == nil)
                 try? await Task.sleep(for: .milliseconds(600))
                 engine.update(status: signedIn(), installs: [304430: .installed], folders: [304430: "INSIDE"], now: Date() + 95)
-                await click(window, x: 495, y: 462)
+                await click(window, x: 495, y: 402)
                 check("«Настройки игры» открываются", navigator.options == windowsGame)
                 try? await Task.sleep(for: .milliseconds(400))
                 await click(window, x: 60, y: 60)
@@ -1730,7 +1770,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 (engine.memoryNow, engine.closeProgram) = ({ MemoryNow(free: 2000 << 20, programs: [program(7), program(8), program(9)]) }, { asked.append($0) })
                 engine.appetites = Appetites([304430: 5467])
                 let quiet = actions.count
-                await click(window, x: 333, y: 462)
+                await click(window, x: 333, y: 402)
                 check("мало памяти: «Играть» сначала спрашивает", engine.tight?.game == windowsGame && engine.launch == nil && actions.count == quiet)
                 try? await Task.sleep(for: .milliseconds(400))
                 await click(window, x: 802, y: 366)
@@ -1738,7 +1778,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 await click(window, x: 734, y: 571)
                 check("«Отмена» закрывает вопрос о памяти", engine.tight == nil && actions.count == quiet)
                 try? await Task.sleep(for: .milliseconds(400))
-                await click(window, x: 333, y: 462)
+                await click(window, x: 333, y: 402)
                 try? await Task.sleep(for: .milliseconds(400))
                 await click(window, x: 825, y: 571)
                 check("«Играть» в вопросе о памяти запускает игру", engine.tight == nil && engine.launch?.game == windowsGame && actions.last == .play(304430))
@@ -1747,7 +1787,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 engine.update(status: signedIn(), installs: [304430: .installed], folders: [304430: "INSIDE"], sizes: [304430: 4_700_000_000], now: Date() + 95)
                 try? await Task.sleep(for: .milliseconds(600))
                 let before = actions.count
-                await click(window, x: 738, y: 462)
+                await click(window, x: 1226, y: 402)
                 check("корзина на странице сначала спрашивает", navigator.removing == windowsGame && actions.count == before)
                 try? await Task.sleep(for: .milliseconds(400))
                 await click(window, x: 705, y: 551)
@@ -1827,7 +1867,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                 engine.update(status: signedIn(playing: "inside"), installs: [304430: .installed], folders: [304430: "INSIDE"])
                 try? await Task.sleep(for: .milliseconds(700))
                 actions = []
-                await click(window, x: 333, y: 462)
+                await click(window, x: 333, y: 402)
                 check("«Завершить игру» сначала спрашивает", navigator.ending == windowsGame && actions.isEmpty)
                 try? await Task.sleep(for: .milliseconds(400))
                 await click(window, x: 780, y: 466)

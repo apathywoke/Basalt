@@ -15,7 +15,7 @@ final class Advisor {
     }
 
     /// Что показать в карточке после игры: совет или ответ, помог ли прошлый.
-    enum Note: Equatable {
+    enum Note: Codable, Equatable {
         case advice(Advice, PlayFacts)
         case helped(Taken, now: PlayFacts)
         case useless(Taken, now: PlayFacts)

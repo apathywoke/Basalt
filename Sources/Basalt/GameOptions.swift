@@ -21,6 +21,12 @@ struct GameOptions: View {
     @Environment(Navigator.self) private var navigator
 
     @State private var height: CGFloat = 400
+    @State private var showsMore = false
+
+    /// Раздел открыт сразу, если в нём уже что-то выбрано или игра только что не запустилась.
+    private var needsMore: Bool {
+        preferences.launchArguments[game.id] != nil || preferences.directX12Games[game.id] != nil || preferences.calmGames.contains(game.id) || preferences.plainMathGames.contains(game.id) || engine.state(of: game) == .closedEarly
+    }
 
     private var usesDirectX12: Bool { engine.usesDirectX12(game, preferences.values) }
     private var canShrink: Bool { engine.canShrink(game, preferences.values) }
@@ -35,19 +41,11 @@ struct GameOptions: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     speed.padding(.top, 6)
-                    Divider().padding(.vertical, 6)
                     windowMode
-                    LaunchField(id: game.id)
-                    Divider().padding(.vertical, 6)
-                    trouble
-                    Line(tr("Не помогло?"), tr("Собери отчёт об этой игре")) {
-                        Button(tr("Сообщить о проблеме")) {
-                            navigator.options = nil
-                            navigator.report = ReportDraft(game: game)
-                        }
-                        .buttonStyle(QuietButton())
-                    }
+                    Divider().padding(.top, 6)
+                    more
                 }
+                .onAppear { showsMore = needsMore }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -58,6 +56,32 @@ struct GameOptions: View {
                 Button(tr("Готово")) { navigator.options = nil }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
             }
             .padding(.top, 8)
+        }
+    }
+
+    /// Редкое: параметры запуска и то, что пробуют, когда игра не идёт.
+    @ViewBuilder private var more: some View {
+        Button { withAnimation(.easeOut(duration: 0.2)) { showsMore.toggle() } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(showsMore ? 90 : 0))
+                Text(tr("Дополнительно")).font(.system(size: 14, weight: .medium))
+                Text(tr("Если игра не запускается или глючит")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 30).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsMore ? tr("Открыто") : tr("Закрыто"))
+        if showsMore {
+            trouble
+            LaunchField(id: game.id)
+            Line(tr("Не помогло?"), tr("Собери отчёт об этой игре")) {
+                Button(tr("Сообщить о проблеме")) {
+                    navigator.options = nil
+                    navigator.report = ReportDraft(game: game)
+                }
+                .buttonStyle(QuietButton())
+            }
         }
     }
 
@@ -119,10 +143,7 @@ struct GameOptions: View {
     private var way: Bool? { preferences.directX12Games[game.id] }
 
     @ViewBuilder private var trouble: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(tr("Игра не запускается или глючит?")).font(.system(size: 15, weight: .semibold))
-            Text(tr("Поменяй что-то одно и попробуй снова.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
-        }
+        Text(tr("Поменяй что-то одно и попробуй снова.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65))
         if engine.hasDirectX12 {
             Field(tr("Способ запуска")) {
                 Flow(spacing: 8) {

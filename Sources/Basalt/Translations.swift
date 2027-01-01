@@ -509,10 +509,6 @@ Das Spiel öffnet sich trotzdem
 The game is running
 Das Spiel läuft
 
-Игра не запускается или глючит?
-Game won't start or misbehaves?
-Spiel startet nicht oder spinnt?
-
 Игра откроется через Steam.
 The game will open through Steam.
 Das Spiel wird über Steam geöffnet.
@@ -2672,5 +2668,21 @@ Speicher vor dem Spiel prüfen
 Если игре может не хватить памяти, покажу, какие программы её занимают
 If a game may run short of memory, Basalt shows which apps are using it
 Könnte der Speicher knapp werden, zeigt Basalt, welche Apps ihn belegen
+
+Последние запуски
+Recent sessions
+Zuletzt gespielt
+
+Играл {1}
+Played {1}
+{1} gespielt
+
+Дополнительно
+More options
+Weitere Optionen
+
+Если игра не запускается или глючит
+If the game won't start or misbehaves
+Falls das Spiel nicht startet oder spinnt
 """#
 }

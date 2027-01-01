@@ -76,26 +76,17 @@ final class Tips {
     }
 }
 
-/// Параметры запуска в настройках игры. Свёрнуты: большинству они не нужны.
+/// Параметры запуска, в разделе «Дополнительно» настроек игры.
 struct LaunchField: View {
     let id: Int
     @Environment(EngineStore.self) private var engine
     @Environment(Preferences.self) private var preferences
-    @State private var isOpen = false
 
     var body: some View {
         let text = Binding(get: { preferences.launchArguments[id] ?? "" }, set: { preferences.launchArguments[id] = $0.isEmpty ? nil : String($0.prefix(300)) })
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.easeOut(duration: 0.2)) { isOpen.toggle() } } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(isOpen ? 90 : 0))
-                    Text(tr("Параметры запуска")).font(.system(size: 14, weight: .medium))
-                    if !isOpen, !text.wrappedValue.isEmpty { Text(text.wrappedValue).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1) }
-                }
-                .frame(height: 26).contentShape(.rect)
-            }
-            .buttonStyle(.plain).accessibilityValue(isOpen ? tr("Открыто") : tr("Закрыто"))
-            if isOpen {
+            Text(tr("Параметры запуска")).font(.system(size: 14, weight: .medium))
+            Group {
                 TextField(tr("Например, -windowed"), text: text)
                     .textFieldStyle(.plain).font(.system(size: 13, design: .monospaced)).autocorrectionDisabled()
                     .padding(.horizontal, 12).frame(height: 36).background(.white.opacity(0.08), in: .rect(cornerRadius: 10, style: .continuous))
@@ -112,7 +103,5 @@ struct LaunchField: View {
                 }
             }
         }
-        // Уже что-то вписано: показываем сразу.
-        .onAppear { isOpen = !text.wrappedValue.isEmpty }
     }
 }

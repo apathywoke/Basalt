@@ -13,8 +13,8 @@ enum ArtworkLoader {
 
     private static let context = CIContext()
 
-    static func key(_ url: URL, _ pixels: Int, _ isBlurred: Bool) -> NSString {
-        "\(pixels)|\(isBlurred)|\(url.absoluteString)" as NSString
+    static func key(_ url: URL, _ pixels: Int, _ isBlurred: Bool, _ isTrimmed: Bool = false) -> NSString {
+        "\(pixels)|\(isBlurred)|\(isTrimmed)|\(url.absoluteString)" as NSString
     }
 
     private static func blur(_ image: CGImage) -> CGImage? {
@@ -23,8 +23,21 @@ enum ArtworkLoader {
         return context.createCGImage(result, from: source.extent)
     }
 
-    @concurrent static func load(_ url: URL, pixels: Int, isBlurred: Bool) async -> CGImage? {
-        if let ready = cache.object(forKey: key(url, pixels, isBlurred)) { return ready }
+    /// Отрезает прозрачные поля. У логотипов они разные, и без этого одни стоят правее других.
+    static func trim(_ image: CGImage) -> CGImage {
+        let (width, height) = (image.width, image.height)
+        guard width > 0, height > 0, let canvas = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return image }
+        canvas.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = canvas.data?.assumingMemoryBound(to: UInt8.self) else { return image }
+        var (left, right, top, bottom) = (width, -1, height, -1)
+        // Едва заметная тень по краям не в счёт.
+        for y in 0..<height { for x in 0..<width where data[y * canvas.bytesPerRow + x] > 40 { (left, right, top, bottom) = (min(left, x), max(right, x), min(top, y), max(bottom, y)) } }
+        guard right >= left else { return image }
+        return image.cropping(to: CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)) ?? image
+    }
+
+    @concurrent static func load(_ url: URL, pixels: Int, isBlurred: Bool, isTrimmed: Bool = false) async -> CGImage? {
+        if let ready = cache.object(forKey: key(url, pixels, isBlurred, isTrimmed)) { return ready }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceShouldCacheImmediately: true,
@@ -34,8 +47,8 @@ enum ArtworkLoader {
               let file = url.isFileURL ? url : await RemoteArt.shared.file(for: url),
               let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let image = isBlurred ? blur(thumbnail) : thumbnail else { return nil }
-        cache.setObject(image, forKey: key(url, pixels, isBlurred), cost: image.bytesPerRow * image.height)
+              let image = isBlurred ? blur(thumbnail) : isTrimmed ? trim(thumbnail) : thumbnail else { return nil }
+        cache.setObject(image, forKey: key(url, pixels, isBlurred, isTrimmed), cost: image.bytesPerRow * image.height)
         return image
     }
 }
@@ -83,6 +96,7 @@ struct Artwork<Placeholder: View>: View {
     let pixels: Int
     var contentMode: ContentMode = .fill
     var isBlurred = false
+    var isTrimmed = false
     @ViewBuilder var placeholder: Placeholder
     @State private var image: CGImage?
     @Environment(\.holdsArt) private var holdsArt
@@ -102,7 +116,7 @@ struct Artwork<Placeholder: View>: View {
         .task(id: Key(url: url, isHeld: holdsArt)) {
             image = nil
             guard let url, holdsArt else { return }
-            let ready = await ArtworkLoader.load(url, pixels: pixels, isBlurred: isBlurred)
+            let ready = await ArtworkLoader.load(url, pixels: pixels, isBlurred: isBlurred, isTrimmed: isTrimmed)
             if !Task.isCancelled { image = ready }
         }
     }

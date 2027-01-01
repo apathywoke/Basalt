@@ -19,6 +19,7 @@ struct GameView: View {
                     actions
                     notices
                     numbers
+                    sessions
                     Text(about).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: 980, alignment: .leading)
@@ -44,13 +45,13 @@ struct GameView: View {
 
     private var hero: some View {
         Color.clear
-            .frame(height: 440)
+            .frame(height: 380)
             .overlay { Artwork(url: game.hero ?? game.cover, pixels: 2200) { Color.clear } }
             .clipped()
             .overlay { LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .leading, endPoint: .center) }
             .mask { LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
                                    startPoint: .top, endPoint: .bottom) }
-            .overlay(alignment: .bottomLeading) { GameLogo(game: game, height: 150).padding(32) }
+            .overlay(alignment: .bottomLeading) { GameLogo(game: game, height: 112).padding(32) }
     }
 
     private var copy: GameCopy? { store.copy(of: game, engine) }
@@ -67,9 +68,11 @@ struct GameView: View {
             HStack(spacing: 14) {
                 buttons
                 text.frame(minWidth: 260, alignment: .leading).padding(.leading, 6)
+                Spacer(minLength: 0)
+                removal
             }
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) { buttons }
+                HStack(spacing: 14) { buttons; Spacer(minLength: 0); removal }
                 text
             }
         }
@@ -92,6 +95,10 @@ struct GameView: View {
         Menu { FolderMenu(game: game) } label: { Image(systemName: "folder.badge.plus") }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(RoundButton()).fixedSize()
             .help(tr("В папку")).accessibilityLabel(tr("В папку"))
+    }
+
+    /// Корзина стоит отдельно от остальных кнопок, чтобы не нажать её вместо «Избранного».
+    @ViewBuilder private var removal: some View {
         if store.canRemove(game, engine) {
             Button { navigator.removing = game } label: { Image(systemName: "trash") }
                 .buttonStyle(RoundButton())
@@ -160,6 +167,39 @@ struct GameView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.black.opacity(0.32), in: .rect(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: Последние запуски
+
+    @ViewBuilder private var sessions: some View {
+        let recent = Array(engine.history.sessions(of: game.id).prefix(5)), note = engine.history.log.notes[game.id]
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(tr("Последние запуски")).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                if let note {
+                    AdviceRow(game: game, note: note) {}
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
+                }
+                Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 11) {
+                    ForEach(Array(recent.enumerated()), id: \.offset) { _, record in
+                        GridRow {
+                            Text(record.ended.relativeText.firstUppercased)
+                            Text(tr("Играл \(record.timeText)")).foregroundStyle(.white.opacity(0.75))
+                            HStack(spacing: 7) {
+                                if let fps = record.fps { Circle().fill(SpeedVerdict.measured(fps).color).frame(width: 8, height: 8); Text("\(fps) FPS") }
+                            }
+                            Text(record.moodText ?? "").foregroundStyle(.white.opacity(0.75))
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .font(.system(size: 13)).monospacedDigit()
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.black.opacity(0.32), in: .rect(cornerRadius: 16, style: .continuous))
+        }
     }
 
     private func cell(_ number: Number) -> some View {

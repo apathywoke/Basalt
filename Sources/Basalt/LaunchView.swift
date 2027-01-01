@@ -25,7 +25,7 @@ struct LaunchView: View {
                 .opacity(hasFailed ? 0.45 : 1)
             LinearGradient(colors: [.clear, .black.opacity(0.35), .black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 22) {
-                GameLogo(game: game, height: 150)
+                GameLogo(game: game, height: 112)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.system(size: 24, weight: .bold)).contentTransition(.opacity)
                     if let detail {

@@ -99,8 +99,19 @@ extension SpeedStore {
     }
 }
 
+private struct CardHoverKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Курсор над карточкой: на ней можно показать подробности.
+    var isCardHovered: Bool {
+        get { self[CardHoverKey.self] }
+        set { self[CardHoverKey.self] = newValue }
+    }
+}
+
 struct SpeedBadge: View {
     let game: Game
+    @Environment(\.isCardHovered) private var isCardHovered
     @Environment(Preferences.self) private var preferences
     @Environment(SpeedStore.self) private var speed
     @Environment(LibraryStore.self) private var store
@@ -112,7 +123,12 @@ struct SpeedBadge: View {
         } else if store.needsSteam(game, engine) {
             label(tr("Нужен Steam")) { Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 10, weight: .bold)) }
         } else if preferences.showsSpeed, let verdict = speed.verdict(for: game, isNative: store.runsNatively(game, engine), hasDirectX12: engine.hasDirectX12, measured: engine.history.fps(of: game.id)) {
-            label(verdict.text) { Circle().fill(verdict.color).frame(width: 7, height: 7) }
+            // Оценка это подсказка, а не предупреждение: пока курсор не над карточкой, хватит точки, и название игры не закрыто.
+            if case .fps = verdict, !isCardHovered {
+                Circle().fill(verdict.color).frame(width: 9, height: 9).padding(6).background(.black.opacity(0.72), in: .circle).padding(8)
+            } else {
+                label(verdict.text) { Circle().fill(verdict.color).frame(width: 7, height: 7) }
+            }
         }
     }
 
@@ -300,11 +316,12 @@ struct CoverCard: View {
     @Environment(LibraryStore.self) private var store
     @Environment(EngineStore.self) private var engine
     @State private var place = Place()
+    @State private var isHovered = false
 
     var body: some View {
         Button { navigator.open(game, from: place.frame) } label: {
             VStack(alignment: .leading, spacing: 10) {
-                HoloCard(game: game, place: place, onHover: { if $0 { navigator.highlight(game) } }) { CoverArt(game: game, showsSpeed: true) }
+                HoloCard(game: game, place: place, onHover: { isHovered = $0; if $0 { navigator.highlight(game) } }) { CoverArt(game: game, showsSpeed: true).environment(\.isCardHovered, isHovered) }
                 CardCaption(game: game)
             }
         }
@@ -325,11 +342,12 @@ struct WideCard: View {
     @Environment(LibraryStore.self) private var store
     @Environment(EngineStore.self) private var engine
     @State private var place = Place()
+    @State private var isHovered = false
 
     var body: some View {
         let copy = store.copy(of: game, engine), details = detail ?? CardCaption.details(game, copy, store.size(of: game, engine), preferences.values)
         Button { navigator.open(game, from: place.frame) } label: {
-            HoloCard(game: game, place: place, onHover: { if $0 { navigator.highlight(game) } }) {
+            HoloCard(game: game, place: place, onHover: { isHovered = $0; if $0 { navigator.highlight(game) } }) {
                 Color.clear
                     .aspectRatio(1.875, contentMode: .fit)
                     .overlay {
@@ -352,7 +370,7 @@ struct WideCard: View {
                         .padding(16)
                     }
                     .overlay(alignment: .topTrailing) { if preferences.showsBadges { CardBadges(game: game).padding(.trailing, store.canRemove(game, engine) ? 34 : 0) } }
-                    .overlay(alignment: .topLeading) { SpeedBadge(game: game) }
+                    .overlay(alignment: .topLeading) { SpeedBadge(game: game).environment(\.isCardHovered, isHovered) }
                     .clipped()
             }
         }
@@ -364,14 +382,14 @@ struct WideCard: View {
 
 struct GameLogo: View {
     let game: Game
-    var height: CGFloat = 130
+    var height: CGFloat = 100
 
     var body: some View {
         if game.logo == nil {
             Text(game.name).font(.system(size: 42, weight: .bold)).lineLimit(2).shadow(radius: 12)
         } else {
-            Artwork(url: game.logo, pixels: 900, contentMode: .fit) { Color.clear }
-                .frame(maxWidth: 380, maxHeight: height, alignment: .bottomLeading)
+            Artwork(url: game.logo, pixels: 900, contentMode: .fit, isTrimmed: true) { Color.clear }
+                .frame(maxWidth: 340, maxHeight: height, alignment: .bottomLeading)
                 .shadow(color: .black.opacity(0.5), radius: 14)
                 .accessibilityLabel(game.name)
         }

@@ -22,10 +22,33 @@ final class PlayHistory {
     /// Итог, который ещё не закрыли.
     var latest: Summary?
 
+    /// Последние запуски каждой игры, новые первыми, и совет после последнего.
+    struct Log: Codable, Equatable {
+        var sessions: [Int: [Record]] = [:]
+        var notes: [Int: Advisor.Note] = [:]
+    }
+
+    static let remembered = 20
+    private(set) var log = Log()
     private let file: URL
+    private var logFile: URL { file.deletingLastPathComponent().appending(path: "sessions.json") }
+
+    func sessions(of game: Int) -> [Record] { log.sessions[game] ?? records[game].map { [$0] } ?? [] }
+
+    /// Совет приняли или прочитали: больше не показываем.
+    func clearNote(_ game: Int) {
+        guard log.notes[game] != nil else { return }
+        log.notes[game] = nil
+        saveLog()
+    }
+
+    private func saveLog() {
+        do { try JSONEncoder().encode(log).write(to: logFile, options: .atomic) } catch { Journal.shared.fail("игра", "запуски не сохранились", error) }
+    }
 
     init(file: URL) {
         self.file = file
+        if let data = try? Data(contentsOf: file.deletingLastPathComponent().appending(path: "sessions.json")), let saved = try? JSONDecoder().decode(Log.self, from: data) { log = saved }
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([Int: Record].self, from: data) { records = saved }
     }
 
@@ -36,11 +59,14 @@ final class PlayHistory {
         // Короткий запуск ничего не говорит ни об игре, ни о скорости.
         guard seconds >= 60 else { return }
         let record = Record(fps: fps, slowShare: slowShare, seconds: seconds, ended: ended)
+        log.sessions[game] = Array(([record] + sessions(of: game)).sorted { $0.ended > $1.ended }.prefix(Self.remembered))
+        log.notes[game] = note
         // Прошлое измерение лучше, чем никакого.
         records[game] = Record(fps: fps ?? records[game]?.fps, slowShare: fps == nil ? records[game]?.slowShare ?? 0 : slowShare, seconds: seconds, ended: ended)
         if now.timeIntervalSince(ended) < 1800 { latest = Summary(game: game, record: record, note: note) }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         do { try JSONEncoder().encode(records).write(to: file, options: .atomic) } catch { Journal.shared.fail("игра", "итог не сохранился", error) }
+        saveLog()
     }
 }
 

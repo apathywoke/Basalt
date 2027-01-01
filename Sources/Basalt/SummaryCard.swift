@@ -34,7 +34,6 @@ struct SummaryCard: View {
     let record: PlayHistory.Record
     var note: Advisor.Note?
     @Environment(Preferences.self) private var preferences
-    @State private var isDone = false
     @Environment(EngineStore.self) private var engine
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -55,7 +54,7 @@ struct SummaryCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if let note { advice(note).padding(.top, 7) }
+                if let note { AdviceRow(game: game, note: note) { engine.history.latest = nil }.padding(.top, 7) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -80,8 +79,18 @@ struct SummaryCard: View {
         }
     }
 
-    /// Один совет и одна кнопка. После нажатия карточка говорит, что будет дальше, и закрывается сама.
-    @ViewBuilder private func advice(_ note: Advisor.Note) -> some View {
+}
+
+/// Один совет и одна кнопка. После нажатия говорит, что будет дальше, и исчезает сам.
+struct AdviceRow: View {
+    let game: Game
+    let note: Advisor.Note
+    let close: () -> Void
+    @Environment(Preferences.self) private var preferences
+    @Environment(EngineStore.self) private var engine
+    @State private var isDone = false
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(isDone ? tr("Готово. Подействует при следующем запуске.") : note.text)
                 .font(.system(size: 13)).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
@@ -92,16 +101,21 @@ struct SummaryCard: View {
                     case .useless(let taken, _): engine.advisor.undo(taken, for: game.id, preferences)
                     case .helped: break
                     }
-                    if case .advice(.memory, _) = note { return engine.history.latest = nil }
+                    if case .advice(.memory, _) = note { return finish() }
                     isDone = true
                     Task {
                         try? await Task.sleep(for: .seconds(3))
-                        engine.history.latest = nil
+                        finish()
                     }
                 }
                 .buttonStyle(QuietButton(height: 30))
             }
         }
+    }
+
+    private func finish() {
+        engine.history.clearNote(game.id)
+        close()
     }
 }
 
