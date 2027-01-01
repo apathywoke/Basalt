@@ -3,6 +3,22 @@
 <channel>
 <title>Basalt</title>
 <item>
+<title>0.1.28</title>
+<pubDate>Fri, 01 Jan 2027 21:40:11 GMT</pubDate>
+<sparkle:version>128</sparkle:version>
+<sparkle:shortVersionString>0.1.28</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<description sparkle:format="plain-text"><![CDATA[
+[en]
+- Before a heavy game, Basalt shows which apps are using your memory and lets you close the ones you don't need. It only asks when a game needed a lot of memory last time and little is free. You can turn this off
+[ru]
+- Перед тяжёлой игрой Basalt показывает, какие программы занимают память, и ненужные можно сразу закрыть. Спрашивает, только если в прошлый раз игре понадобилось много памяти, а свободно мало. Это можно выключить
+[de]
+- Vor einem anspruchsvollen Spiel zeigt Basalt, welche Apps den Speicher belegen, und du kannst nicht benötigte gleich schließen. Gefragt wird nur, wenn das Spiel letztes Mal viel Speicher brauchte und wenig frei ist. Lässt sich abschalten
+]]></description>
+<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.28/Basalt-0.1.28.zip" length="4763970" type="application/octet-stream" sparkle:edSignature="Np/toNQ+yqBiWgAnLa1NUmyt3T3Q68OKjXF1I/5UgLHUZwc2PDtiaTS5r0TIkJUGh0DKZgCOF71dNZaW8cQ5Ag=="/>
+</item>
+<item>
 <title>0.1.27</title>
 <pubDate>Fri, 01 Jan 2027 20:31:30 GMT</pubDate>
 <sparkle:version>127</sparkle:version>
@@ -102,55 +118,9 @@
 ]]></description>
 <enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.23/Basalt-0.1.23.zip" length="4587742" type="application/octet-stream" sparkle:edSignature="LgQjbTd/NX8m0GAD3vHhI3R0S3cJvU/cTda5Uzt7k9Uh/BigMIeniHRINhGwprBq7PP35CFwYrkd5HqHnZtbDw=="/>
 </item>
-<item>
-<title>0.1.22</title>
-<pubDate>Thu, 31 Dec 2026 21:14:45 GMT</pubDate>
-<sparkle:version>122</sparkle:version>
-<sparkle:shortVersionString>0.1.22</sparkle:shortVersionString>
-<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-<description sparkle:format="plain-text"><![CDATA[
-[en]
-- Steam uses about half the memory it did before, so games get more of it
-- Frame limit in the game settings: 30, 60 or 120 frames per second. By default games don't draw more frames than the screen shows
-- Known issue: in some games with DirectX 10 and 11 the frame limit doesn't always hold. A fix is coming
-- Fixed: W, A, S and D now work in older games with a Russian or Ukrainian keyboard layout, GTA: San Andreas among them
-- Launch options for every game, with ready-made suggestions
-- Basalt hides 5 seconds after a game starts and comes back when it ends. You can turn this off
-- The Steam overlay is off in games to save memory. You can turn it back on in the settings
-- Diagnostics help find why frames drop: heat, memory or processor. Everything stays on your Mac and nothing is sent
-- The Steam installer is checked for Valve's signature before it runs
-- Fixed: settings of 32-bit games started from Steam were sometimes ignored
-- After updating, quit Steam once in Stores so the changes take effect
-[ru]
-- Steam занимает примерно вдвое меньше памяти, и больше остаётся играм
-- Предел кадров в настройках игры: 30, 60 или 120 в секунду. Без выбора игра не рисует больше кадров, чем показывает экран
-- Известная проблема: в части игр с DirectX 10 и 11 предел кадров держится не всегда. Исправим в следующей версии
-- Исправлено: W, A, S и D теперь работают в старых играх при русской и украинской раскладке, например в GTA: San Andreas
-- Параметры запуска для каждой игры и готовые подсказки к ним
-- Basalt прячется через 5 секунд после старта игры и возвращается, когда она закончится. Это можно выключить
-- Оверлей Steam в играх выключен, чтобы не тратить память. Вернуть его можно в настройках
-- Диагностика помогает понять, почему падают кадры: нагрев, память или процессор. Всё остаётся на твоём Mac и никуда не отправляется
-- Перед запуском установщика Steam проверяется подпись Valve
-- Исправлено: настройки 32-битных игр, запущенных из Steam, иногда не действовали
-- После обновления один раз закрой Steam в «Магазинах», чтобы изменения заработали
-[de]
-- Steam braucht etwa halb so viel Speicher wie bisher, den Spielen bleibt mehr
-- Bildgrenze in den Spieleinstellungen: 30, 60 oder 120 Bilder pro Sekunde. Ohne Auswahl zeichnet ein Spiel nicht mehr Bilder, als der Bildschirm zeigt
-- Bekanntes Problem: In manchen Spielen mit DirectX 10 und 11 greift die Bildgrenze nicht immer. Das beheben wir bald
-- Behoben: W, A, S und D funktionieren in älteren Spielen jetzt auch mit russischer oder ukrainischer Tastaturbelegung, zum Beispiel in GTA: San Andreas
-- Startoptionen für jedes Spiel, mit fertigen Vorschlägen
-- Basalt blendet sich 5 Sekunden nach dem Spielstart aus und kommt danach zurück. Das lässt sich ausschalten
-- Das Steam-Overlay ist in Spielen aus, um Speicher zu sparen. In den Einstellungen kannst du es wieder einschalten
-- Die Diagnose hilft zu verstehen, warum die Bildrate einbricht: Hitze, Speicher oder Prozessor. Alles bleibt auf deinem Mac, nichts wird gesendet
-- Vor dem Start des Steam-Installers wird die Signatur von Valve geprüft
-- Behoben: Einstellungen von 32-Bit-Spielen, die Steam startet, wurden manchmal ignoriert
-- Beende Steam nach dem Update einmal unter „Stores“, damit die Änderungen wirken
-]]></description>
-<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.22/Basalt-0.1.22.zip" length="4587660" type="application/octet-stream" sparkle:edSignature="FXaGTgBrmpgshPWoGf6Wi5SjbynOqXsovBXOLjGfXVUbKz8lFg+aIAcP+L/4cM9siTUIQkvfYlz/5B4+PI2YCw=="/>
-</item>
 </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: OWltVk2xzFqWAFHJv4YMul0oEvfeA9uMcaURewLauQ5w6djVqRhndGHsR2m73ZxlSrB+J+vGp8uVK6cWF7+oBg==
-length: 14834
+edSignature: iaLLOHUQFkfSSWd4SEmEQHTCirKGPLTb8YCyHF6Y4jfhpIo5xUgDc/aFlWvaifAkMxwTp4b3VB6JXHMMa8X6BQ==
+length: 11655
 -->
