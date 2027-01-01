@@ -4,7 +4,7 @@
 <title>Basalt</title>
 <item>
 <title>0.1.27</title>
-<pubDate>Fri, 01 Jan 2027 20:29:04 GMT</pubDate>
+<pubDate>Fri, 01 Jan 2027 20:31:30 GMT</pubDate>
 <sparkle:version>127</sparkle:version>
 <sparkle:shortVersionString>0.1.27</sparkle:shortVersionString>
 <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
@@ -34,7 +34,7 @@
 - „Ausgewogen“ und „Tempo“ gibt es jetzt auch bei älteren Unity-Spielen wie INSIDE
 - Die Tipps nach dem Spielen sind genauer: Basalt merkt, wenn ein Spiel fast den ganzen Speicher belegt hat, und hält ein schnelles Menü nicht mehr für eine schwankende Bildrate
 ]]></description>
-<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.27/Basalt-0.1.27.zip" length="4710615" type="application/octet-stream" sparkle:edSignature="QBzTZ5ecbe4vJus31gbmRfrl2Zaq1l9mr9ErR0mShpqG+dFHdx9zjHgsPZRp8E9OvwllPwGYc3zPyD314USrBw=="/>
+<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.27/Basalt-0.1.27.zip" length="4710561" type="application/octet-stream" sparkle:edSignature="v8kkaLy6GtEFo9MVkCmntrOtEKbYkhGqqaIEORU1Hnw0PCSljcGWIXSguKnZGVKvvt9PyyTO5jZfZAclqswVAg=="/>
 </item>
 <item>
 <title>0.1.25</title>
@@ -151,6 +151,6 @@
 </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: XMjbSgRjlMLEe8O0qFMFixjKlSM67lg4+oL5ORxEteMeUnAvds2xuG5vxsXjQP3m9nzA88T1dwRxWFuxz/W/DA==
+edSignature: OWltVk2xzFqWAFHJv4YMul0oEvfeA9uMcaURewLauQ5w6djVqRhndGHsR2m73ZxlSrB+J+vGp8uVK6cWF7+oBg==
 length: 14834
 -->
