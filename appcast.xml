@@ -3,6 +3,31 @@
 <channel>
 <title>Basalt</title>
 <item>
+<title>0.1.24</title>
+<pubDate>Fri, 01 Jan 2027 16:42:42 GMT</pubDate>
+<sparkle:version>124</sparkle:version>
+<sparkle:shortVersionString>0.1.24</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+<description sparkle:format="plain-text"><![CDATA[
+[en]
+- Older 32-bit games run faster, many of them with DirectX 9. GTA: San Andreas went from about 35 to 50 FPS on a MacBook Air M2
+- Old games now calculate exactly the way Windows does. Before, small differences could make a game misbehave or freeze
+- Fixed a rare Wine bug that could silently stop part of a game
+- If a game with these changes doesn't start or misbehaves, turn off “Speed up old games” in its settings
+[ru]
+- Старые 32-битные игры работают быстрее, среди них многие с DirectX 9. В GTA: San Andreas на MacBook Air M2 стало 50 FPS вместо 35
+- Старые игры теперь считают точно так же, как на Windows. Раньше из-за мелких расхождений игра могла работать неправильно или зависнуть
+- Исправлена редкая ошибка Wine, из-за которой часть игры могла незаметно остановиться
+- Если игра после этого не запускается или глючит, выключи в её настройках «Ускорение старых игр»
+[de]
+- Ältere 32-Bit-Spiele laufen schneller, darunter viele mit DirectX 9. GTA: San Andreas kommt auf einem MacBook Air M2 auf 50 statt 35 FPS
+- Alte Spiele rechnen jetzt genau wie unter Windows. Bisher konnten kleine Abweichungen zu Fehlern oder zum Einfrieren führen
+- Seltener Wine-Fehler behoben, durch den ein Teil eines Spiels unbemerkt stehen bleiben konnte
+- Startet ein Spiel danach nicht oder macht es Probleme, schalte in seinen Einstellungen „Alte Spiele beschleunigen“ aus
+]]></description>
+<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.24/Basalt-0.1.24.zip" length="4591686" type="application/octet-stream" sparkle:edSignature="dZn7tiL4kYIX23CHC6PHp6zOP7I9n0oIjhJ7Mmm8xXEjYsjuUjuBP26o10uTvESReLVrbzexti7XAyht33vkAQ=="/>
+</item>
+<item>
 <title>0.1.23</title>
 <pubDate>Fri, 01 Jan 2027 14:44:34 GMT</pubDate>
 <sparkle:version>123</sparkle:version>
@@ -153,28 +178,9 @@
 ]]></description>
 <enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.20/Basalt-0.1.20.zip" length="4138964" type="application/octet-stream" sparkle:edSignature="Q79HCTpls83H35ODPByItk2MsmPiyTWiZknwLCqhXxDy1RyURVuPUPZvGRigNwFxN7atViUmMeBDFFDgA3A6CA=="/>
 </item>
-<item>
-<title>0.1.1</title>
-<pubDate>Wed, 30 Dec 2026 16:29:05 GMT</pubDate>
-<sparkle:version>101</sparkle:version>
-<sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>
-<sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-<description sparkle:format="plain-text"><![CDATA[
-[en]
-- Basalt now updates itself: one button downloads and installs the new version
-- The version and update check are in Settings, under Account and language
-[ru]
-- Basalt теперь обновляется сам: одна кнопка скачивает и ставит новую версию
-- Версия и проверка обновлений есть в настройках, раздел «Аккаунт и язык»
-[de]
-- Basalt aktualisiert sich jetzt selbst: Ein Knopf lädt und installiert die neue Version
-- Version und Update-Prüfung stehen in den Einstellungen unter „Konto und Sprache“
-]]></description>
-<enclosure url="https://github.com/apathywoke/Basalt/releases/download/v0.1.1/Basalt-0.1.1.zip" length="3728926" type="application/octet-stream" sparkle:edSignature="+YwdVmvr1XPwTqrNmhSCJV9fxZH1r34fpPJUtf8QQuSlYwnA/3EVQYFpSHZKF65qlF2+uctDiIN56Acdsm0gDg=="/>
-</item>
 </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 0h3qHcdWbEmZikdJ/LRZt7Nr+7BjrRLmtSIz3v/K2G1vWnSbK+bkqA2ZqolHsexxnY68bFS8Ihp3knBiuuyyBg==
-length: 14418
+edSignature: jZH9ObDB0GTqA1GO8OQwf8XbFSgq1MbFh/WtiloG+lPlQfyw1FAxo+Wj3tjp2Sz5Z8cJ8b87AZZaGbKosBdLDg==
+length: 15499
 -->
