@@ -316,6 +316,7 @@ private struct GamesSettings: View {
             if showsExpert {
                 Panel(title: tr("Для знатоков")) {
                     Switch(tr("Закрывать окно Steam во время игры"), tr("Освобождает память. Steam остаётся работать в фоне"), $preferences.values.lightensSteam)
+                    Switch(tr("Проверять память перед игрой"), tr("Если игре может не хватить памяти, покажу, какие программы её занимают"), $preferences.values.checksMemory)
                     Switch(tr("Не рисовать лишние кадры"), tr("Экран их всё равно не покажет, а Mac греется меньше. Для игр с DirectX 9–11"), $preferences.values.matchesScreen)
                     Switch(tr("Ускорять старые вычисления"), tr("Для игр примерно до 2012 года. Сетевые игры не затрагивает: античит принял бы это за взлом"), $preferences.values.acceleratesOldMath)
                     Switch(tr("Прятать игры без обложки"), tr("Обычно это старые или служебные записи"), $preferences.values.hidesCoverless)

@@ -2624,5 +2624,53 @@ Die Spielstände sind noch da
 Игра удалена, но её сохранения и настройки убрать не получилось.
 The game is gone, but its saves and settings couldn't be removed.
 Das Spiel ist gelöscht, aber seine Spielstände und Einstellungen ließen sich nicht entfernen.
+
+Памяти теперь хватает
+There is enough memory now
+Jetzt ist genug Speicher frei
+
+Игре может не хватить памяти
+The game may run short of memory
+Dem Spiel könnte der Speicher ausgehen
+
+В прошлый раз «{1}» занимала до {2}, а сейчас свободно {3}.
+Last time “{1}” used up to {2}, and {3} is free right now.
+Letztes Mal brauchte „{1}“ bis zu {2}, gerade sind {3} frei.
+
+Свободная память
+Free memory
+Freier Speicher
+
+Закрой, что сейчас не нужно: замираний может стать меньше. Если в программе что-то не сохранено, она сначала спросит.
+Close what you don't need right now: the game may freeze less often. An app with unsaved work will ask first.
+Schließe, was du gerade nicht brauchst: Das Spiel stockt dann vielleicht seltener. Apps mit ungesicherter Arbeit fragen vorher nach.
+
+Больше не показывать
+Don't show again
+Nicht mehr anzeigen
+
+Включить снова можно в настройках, в разделе «Для знатоков»
+You can turn this back on in the settings, under “For experts”
+In den Einstellungen unter „Für Kenner“ lässt es sich wieder einschalten
+
+Закрывается…
+Closing…
+Wird beendet…
+
+Ждёт ответа
+Needs an answer
+Wartet auf dich
+
+Закрыть {1}
+Close {1}
+{1} schließen
+
+Проверять память перед игрой
+Check memory before a game
+Speicher vor dem Spiel prüfen
+
+Если игре может не хватить памяти, покажу, какие программы её занимают
+If a game may run short of memory, Basalt shows which apps are using it
+Könnte der Speicher knapp werden, zeigt Basalt, welche Apps ihn belegen
 """#
 }

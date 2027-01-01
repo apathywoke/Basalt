@@ -63,7 +63,7 @@ struct BasaltApp: App {
                 Button(tr("Настройки…")) { navigator.show(.settings) }.keyboardShortcut(",")
             }
             CommandGroup(after: .toolbar) {
-                let isLocked = navigator.hasDialog || engine.launch != nil
+                let isLocked = navigator.hasDialog || engine.launch != nil || engine.tight != nil
                 Button(tr("Найти игру")) { navigator.isSearching = true }.keyboardShortcut("k").disabled(isLocked)
                 Button(tr("Назад")) { navigator.turn(.back) }.keyboardShortcut("[").disabled(isLocked || !navigator.canGoBack)
                 Button(tr("Вперёд")) { navigator.turn(.forward) }.keyboardShortcut("]").disabled(isLocked || !navigator.canGoForward)
@@ -140,7 +140,7 @@ struct RootView: View {
                 if let id = store.game(inFolder: folder) { engine.history.add(id, seconds: seconds) }
             })
             let gestures = Gestures(navigator, preferences)
-            gestures.isBlocked = { [navigator, engine] in navigator.hasDialog || engine.launch != nil }
+            gestures.isBlocked = { [navigator, engine] in navigator.hasDialog || engine.launch != nil || engine.tight != nil }
             gestures.start()
             self.gestures = gestures
             Updates.shared.isBusy = { [engine] in

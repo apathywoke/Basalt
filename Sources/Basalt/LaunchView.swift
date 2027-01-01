@@ -95,7 +95,7 @@ struct LaunchView: View {
         HStack(spacing: 12) {
             if hasFailed {
                 if launch.stage == .closedEarly {
-                    Button(tr("Попробовать ещё раз")) { engine.play(game, games: store.games, settings: preferences.values) }.buttonStyle(PrimaryButton())
+                    Button(tr("Попробовать ещё раз")) { engine.play(game, games: store.games, settings: preferences.values, isMemoryChecked: true) }.buttonStyle(PrimaryButton())
                     Button(tr("Настройки игры")) {
                         engine.hideLaunch()
                         navigator.options = game

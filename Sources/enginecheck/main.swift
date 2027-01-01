@@ -23,6 +23,7 @@ case "unit":
     checkTrace(check)
     try checkWindowModes(check)
     try await checkRemoval(check)
+    checkMemoryUse(check)
     check("параметры запуска делятся как в Windows", LaunchArguments.split(#"-windowed  +map "my map" %command% -w 1280"#) == ["-windowed", "+map", "my map", "-w", "1280"] && LaunchArguments.split("  ").isEmpty)
     let tipped = LaunchArguments.toggle("-w 1280 -h 832", in: "-novid")
     check("подсказка включается и убирается, не трогая своё", tipped == "-novid -w 1280 -h 832" && LaunchArguments.contains("-w 1280 -h 832", in: tipped) && LaunchArguments.toggle("-w 1280 -h 832", in: tipped) == "-novid" && LaunchArguments.toggle("-novid", in: #"-novid +map "my map""#) == #"+map "my map""#)

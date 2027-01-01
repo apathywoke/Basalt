@@ -341,6 +341,11 @@ struct MainView: View {
         .animation(.easeOut(duration: 0.18), value: navigator.folder)
         .animation(.easeOut(duration: 0.12), value: navigator.isSearching)
         .overlay {
+            ZStack { if let check = engine.tight { MemoryDialog(check: check).tinted(by: check.game).transition(.opacity) } }
+                .allowsHitTesting(engine.tight != nil)
+        }
+        .animation(.easeOut(duration: 0.18), value: engine.tight != nil)
+        .overlay {
             ZStack { if let launch = engine.launch { LaunchView(launch: launch).tinted(by: launch.game).id(launch.game.id).transition(.opacity) } }
                 .allowsHitTesting(engine.launch != nil)
         }

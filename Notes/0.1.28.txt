@@ -1,0 +1,6 @@
+[en]
+- Before a heavy game, Basalt shows which apps are using your memory and lets you close the ones you don't need. It only asks when a game needed a lot of memory last time and little is free. You can turn this off
+[ru]
+- Перед тяжёлой игрой Basalt показывает, какие программы занимают память, и ненужные можно сразу закрыть. Спрашивает, только если в прошлый раз игре понадобилось много памяти, а свободно мало. Это можно выключить
+[de]
+- Vor einem anspruchsvollen Spiel zeigt Basalt, welche Apps den Speicher belegen, und du kannst nicht benötigte gleich schließen. Gefragt wird nur, wenn das Spiel letztes Mal viel Speicher brauchte und wenig frei ist. Lässt sich abschalten

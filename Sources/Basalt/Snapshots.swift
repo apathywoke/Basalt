@@ -308,6 +308,39 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
         navigator.restart(at: .home)
     }
 
+    /// Вопрос о памяти перед игрой: когда появляется и что делают его кнопки.
+    private static func checkMemory(_ game: Game, _ check: (String, Bool) -> Void) {
+        let root = URL.temporaryDirectory.appending(path: "memory-\(UUID().uuidString)"), engine = EngineStore(home: EngineHome(root: root))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mib = Int64(1) << 20
+        var asked: [EngineStore.Action] = [], closed: [pid_t] = [], settings = Settings(), now = MemoryNow(free: 2000 * mib, programs: [OpenProgram(id: 7, name: "Safari", path: "/Applications", memory: 1900 * mib)])
+        engine.perform = { asked.append($0) }
+        engine.update(status: signedIn(), installs: [game.id: .installed], folders: [game.id: "The Forest"])
+        (engine.memoryNow, engine.closeProgram) = ({ now }, { closed.append($0) })
+        func play(_ isChecked: Bool = false) { asked = []; engine.play(game, games: [game], settings: settings, isMemoryChecked: isChecked) }
+        play()
+        check("незнакомую игру запускаем без вопросов", engine.tight == nil && asked == [.play(game.id)])
+        engine.appetites = Appetites([game.id: 5467])
+        play()
+        check("тяжёлой игре мало памяти: сначала спрашиваем", engine.tight?.need == 5467 * mib && asked.isEmpty)
+        engine.closeProgram(7)
+        now = MemoryNow(free: 3900 * mib, programs: [])
+        engine.refreshMemoryCheck()
+        check("числа обновляются, а закрываем только то, что попросили", engine.tight?.now == now && closed == [7])
+        engine.cancelMemoryCheck()
+        check("«Отмена» игру не запускает", engine.tight == nil && asked.isEmpty)
+        now = MemoryNow(free: 2000 * mib, programs: [OpenProgram(id: 7, name: "Safari", path: "/Applications", memory: 1900 * mib)])
+        play()
+        play(true)
+        check("«Играть» запускает и второй раз не спрашивает", engine.tight == nil && asked == [.play(game.id)])
+        settings.checksMemory = false
+        play()
+        check("выключили в настройках: не спрашиваем", engine.tight == nil && asked == [.play(game.id)])
+        check("память считаем как «Мониторинг системы»", (8 * 1024 * mib).memoryText.hasPrefix("8 ") && (638 * mib).memoryText.hasPrefix("638"))
+        let saved = (try? JSONEncoder().encode(settings)).flatMap(Settings.decode)
+        check("выбор о памяти сохраняется, а по умолчанию проверка включена", saved?.checksMemory == false && Settings().checksMemory)
+    }
+
     /// Ожидание удаления: помнится, кончается и забывает настройки только той игры.
     private static func checkPending(_ check: (String, Bool) -> Void) {
         let home = EngineHome(root: .temporaryDirectory.appending(path: "pending-\(UUID().uuidString)")), now = Date()
@@ -1415,6 +1448,15 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
                         sample.set(.off)
                         navigator.isShowingDiagnostics = true
                     }),
+                    ("memory", { navigator in
+                        guard let game = store.games.first(where: { $0.id == 242760 }) ?? store.games.first else { return }
+                        func app(_ id: pid_t, _ name: String, _ path: String, _ size: Int64) -> OpenProgram { OpenProgram(id: id, name: name, path: path, memory: size << 20) }
+                        engine.memoryNow = { MemoryNow(free: 2200 << 20, programs: [app(2, "Safari", "/Applications/Safari.app", 2064), app(3, "Music", "/System/Applications/Music.app", 638), app(4, "Mail", "/System/Applications/Mail.app", 412)]) }
+                        (engine.appetites, engine.closeProgram) = (Appetites([game.id: 5467]), { _ in })
+                        engine.perform = { _ in }
+                        navigator.show(.library(.all))
+                        engine.play(game, games: store.games, settings: Settings())
+                    }),
                     ("removing", { navigator in navigator.show(.library(.all)); navigator.removing = store.games.first { $0.id == 48000 } }),
                     ("advice", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 38, seconds: 2560, ended: Date()), note: .advice(.smaller, sampleFacts(38))) }),
                     ("memory", { _ in engine.history.latest = .init(game: 48000, record: .init(fps: 31, slowShare: 0.1, seconds: 2560, ended: Date()), note: .advice(.memory, sampleFacts(31))) }),
@@ -1618,6 +1660,7 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             await checkDiagnostics(check)
             checkAdvice(check)
             checkPending(check)
+            if let game = store.games.first(where: { $0.id == 304430 }) { checkMemory(game, check) } else { check("игра для проверки памяти", false) }
             await checkSources(store, check)
             engine.preview(EngineStore.Phase.missing)
             engine.update(status: WindowsSteam.Status(), installs: [:], folders: [:])

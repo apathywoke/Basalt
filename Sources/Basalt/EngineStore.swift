@@ -62,6 +62,14 @@ final class EngineStore {
     /// Выйти не вышло: Steam не закрылся.
     private(set) var signOutFailed = false
     private(set) var launch: Launch?
+    /// Перед запуском не хватает памяти: открыт вопрос, что закрыть.
+    private(set) var tight: MemoryCheck?
+    @ObservationIgnored var appetites = Appetites()
+    private var appetiteFile: URL { home.root.appending(path: "memory.json") }
+    /// Подменяется в проверках: там чужие программы не считаем и не закрываем.
+    @ObservationIgnored lazy var memoryNow: () -> MemoryNow? = { [weak self] in self.flatMap { $0.perform == nil ? MemoryNow.measure(engine: $0.home.root.path) : nil } }
+    /// Просим закрыться так же, как ⌘Q. Силой не закрываем никогда.
+    @ObservationIgnored var closeProgram: (pid_t) -> Void = { NSRunningApplication(processIdentifier: $0)?.terminate() }
     /// Последняя игра, запущенная кнопкой в Basalt.
     private var launched: Game?
     /// Сыгранные игры и их настоящий FPS.
@@ -175,6 +183,7 @@ final class EngineStore {
         advisor = Advisor(file: home.root.appending(path: "advice.json"))
         func saved(_ name: String) -> Set<Int> { (try? Data(contentsOf: home.root.appending(path: name))).flatMap { try? JSONDecoder().decode(Set<Int>.self, from: $0) } ?? [] }
         (stubborn, windowed) = (saved("stubborn.json"), saved("windowed.json"))
+        appetites = (try? Data(contentsOf: home.root.appending(path: "memory.json"))).flatMap { try? JSONDecoder().decode(Appetites.self, from: $0) } ?? Appetites()
         pendingRemoval = (try? Data(contentsOf: home.root.appending(path: "removal.json"))).flatMap { try? JSONDecoder().decode(PendingRemoval.self, from: $0) }
         // Basalt закрыли посреди загрузки: предложим продолжить.
         if phase == .missing, let left = installer.unfinished, left.received < left.total { phase = .paused(left) }
@@ -296,6 +305,7 @@ final class EngineStore {
         if let note = session.trace.note { Journal.shared.note("игра", "\(number(session.folder)): \(note)") }
         guard let id = folders.first(where: { $0.value.lowercased() == session.folder })?.key else { return }
         Diagnostics.shared.played(id, session, mode: modes[session.folder])
+        learnAppetite(id, session.trace)
         noteStubborn(id, session.trace, mode: modes[session.folder] ?? "")
         var note: Advisor.Note?
         if let settings, let game, game.id == id {
@@ -879,6 +889,8 @@ final class EngineStore {
                     try? JSONEncoder().encode(stubborn).write(to: stubbornFile, options: .atomic)
                     try? JSONEncoder().encode(windowed).write(to: windowedFile, options: .atomic)
                     advisor.forget(left.id)
+                    appetites.forget(left.id)
+                    saveAppetites()
                     cleaned = left.id
                 }
             } catch {
@@ -903,7 +915,38 @@ final class EngineStore {
         }
     }
 
-    func play(_ game: Game, games: [Game], settings: Settings) {
+    /// Игра может не поместиться в память, а закрыть есть что. Судим по прошлым разам, поэтому первый запуск ни о чём не спрашивает.
+    private func findTightMemory(_ game: Game, _ settings: Settings) -> MemoryCheck? {
+        guard settings.checksMemory, let need = (appetites.games[game.id] ?? Diagnostics.shared.memory(of: game.id)).map({ Int64($0) << 20 }), let now = memoryNow() else { return nil }
+        return Appetites.isTight(need: need, free: now.free, closable: now.programs.reduce(0) { $0 + $1.memory }) ? MemoryCheck(game: game, need: need, now: now) : nil
+    }
+
+    func refreshMemoryCheck() {
+        guard tight != nil, let now = memoryNow() else { return }
+        tight?.now = now
+    }
+
+    func cancelMemoryCheck() { tight = nil }
+
+    private func learnAppetite(_ id: Int, _ trace: FrameTrace) {
+        let before = appetites
+        appetites.learn(id, trace)
+        if appetites != before { saveAppetites() }
+    }
+
+    private func saveAppetites() { try? JSONEncoder().encode(appetites).write(to: appetiteFile, options: .atomic) }
+
+    func play(_ game: Game, games: [Game], settings: Settings, isMemoryChecked: Bool = false) {
+        if !isMemoryChecked, let found = findTightMemory(game, settings) {
+            // Имён программ в журнале нет: он попадает в отчёты.
+            Journal.shared.note("память", "\(game.id): брала \(found.need >> 20) МБ, свободно \(found.now.free >> 20) МБ, показываю, что закрыть")
+            tight = found
+            return
+        }
+        if let asked = tight {
+            Journal.shared.note("память", "\(game.id): играем, свободно \((memoryNow()?.free ?? asked.now.free) >> 20) МБ")
+            tight = nil
+        }
         (closedEarly, trouble) = (nil, nil)
         launched = game
         history.latest = nil

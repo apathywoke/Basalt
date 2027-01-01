@@ -85,6 +85,9 @@ final class Diagnostics {
 
     // MARK: Что записываем
 
+    /// Сколько памяти игра брала по прошлым записям, МБ. Нужно тем, кто играл ещё до проверки памяти.
+    func memory(of id: Int) -> Int? { records.filter { $0.game == id }.compactMap { $0.details?.samples?.map(\.memory).max() }.max() }
+
     /// Игра открылась: дальше новая запись, даже если прошлая закончилась только что.
     func began(_ id: Int) { lastRun[id] = nil }
 

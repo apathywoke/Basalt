@@ -340,6 +340,8 @@ struct Settings: Codable, Equatable {
     var speed = SpeedProfile()
     var gameSpeed: [Int: SpeedProfile] = [:]
     var lightensSteam = true
+    /// Перед тяжёлой игрой показывать, что занимает память.
+    var checksMemory = true
     /// Прятать Basalt, пока идёт игра.
     var hidesWhilePlaying = true
     /// Раз в день спрашивать у GitHub, есть ли новая версия.
@@ -535,7 +537,7 @@ final class Preferences {
         (fresh.favorites, fresh.hiddenGames, fresh.plainMathGames, fresh.gameSpeed, fresh.directX12Games, fresh.language, fresh.keepsJournal, fresh.checksUpdates, fresh.folders) = (values.favorites, values.hiddenGames, values.plainMathGames, values.gameSpeed, values.directX12Games, values.language, values.keepsJournal, values.checksUpdates, values.folders)
         (fresh.basicDiagnostics, fresh.extendedDiagnostics) = (values.basicDiagnostics, values.extendedDiagnostics)
         (fresh.calmGames, fresh.frameLimits, fresh.launchArguments, fresh.showsOverlay, fresh.hidesWhilePlaying, fresh.lightensSteam) = (values.calmGames, values.frameLimits, values.launchArguments, values.showsOverlay, values.hidesWhilePlaying, values.lightensSteam)
-        (fresh.matchesScreen, fresh.windowModes) = (values.matchesScreen, values.windowModes)
+        (fresh.matchesScreen, fresh.windowModes, fresh.checksMemory) = (values.matchesScreen, values.windowModes, values.checksMemory)
         removeWallpaper()
         values = fresh
     }
