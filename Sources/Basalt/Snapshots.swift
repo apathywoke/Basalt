@@ -1956,11 +1956,9 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             let welcome = makeWindow(nobody, preferences, guide)
             try? await Task.sleep(for: .seconds(1))
             check("сам Basalt ничего не качает", steps.isEmpty && SteamSetup.current(nobody, engine, isGuided: true) == nil)
-            await click(welcome, x: 760, y: 587)
-            check("«Подключить магазин» ведёт в магазины", guide.screen == .stores)
-            try? await Task.sleep(for: .milliseconds(500))
-            await click(welcome, x: 396, y: 248)
-            check("«Установить Steam» ставит Steam", steps == [.installEngine] && guide.isSettingUp)
+            await click(welcome, x: 760, y: 574)
+            check("первая кнопка сразу ставит Steam и показывает ход", guide.screen == .stores && steps == [.installEngine] && guide.isSettingUp)
+            check("шагов четыре, без технических слов", Set(SetupStep.allCases.map(\.title)).count == 4)
             engine.preview(EngineStore.Phase.installing(.windows, nil))
             check("ход установки виден по шагам", SteamSetup.current(nobody, engine, isGuided: true)?.step == .windows && SteamSetup.current(nobody, engine, isGuided: false)?.level == 3.45)
             // Пауза, продолжение и отмена загрузки.
@@ -1968,13 +1966,13 @@ private final class ClickHost<Content: View>: NSHostingView<Content> {
             steps = []
             engine.preview(EngineStore.Phase.installing(.download, half))
             try? await Task.sleep(for: .milliseconds(500))
-            await click(welcome, x: 599, y: 272)
+            await click(welcome, x: 599, y: 287)
             engine.preview(EngineStore.Phase.paused(half))
             try? await Task.sleep(for: .milliseconds(500))
             check("«Пауза» останавливает загрузку, проценты остаются", steps == [.pauseInstallation] && SteamSetup.current(nobody, engine, isGuided: false)?.isPaused == true && SteamSetup.current(nobody, engine, isGuided: false)?.progress == half)
-            await click(welcome, x: 634, y: 276)
+            await click(welcome, x: 634, y: 287)
             check("«Продолжить» качает дальше", steps == [.pauseInstallation, .installEngine])
-            await click(welcome, x: 816, y: 276)
+            await click(welcome, x: 816, y: 287)
             check("«Отменить загрузку» отменяет", steps.last == .cancelInstallation && !guide.isSettingUp)
             guide.isSettingUp = true
             steps = []

@@ -217,9 +217,13 @@ Zu Favoriten hinzufügen
 In the game's own settings, pick a lower resolution such as {1}×{2}, and turn down shadows and textures.
 Wähle in den Einstellungen des Spiels eine kleinere Auflösung, etwa {1}×{2}, und reduziere Schatten und Texturen.
 
-В первый раз Steam обновляется, это может занять пару минут.
-The first time Steam updates itself, which can take a couple of minutes.
-Beim ersten Mal aktualisiert sich Steam, das kann ein paar Minuten dauern.
+В первый раз Steam обновляется, это может занять несколько минут.
+The first time Steam updates itself, which can take several minutes.
+Beim ersten Mal aktualisiert sich Steam, das kann mehrere Minuten dauern.
+
+Steam скачивает обновление: {1}. Потом откроется окно входа.
+Steam is downloading an update: {1}. Then the sign-in window opens.
+Steam lädt ein Update: {1}. Danach öffnet sich das Anmeldefenster.
 
 В прошлый раз Basalt закрылся из-за сбоя
 Basalt crashed last time
@@ -745,10 +749,6 @@ Läuft nicht auf dem Mac
 Can't decide?
 Keine Idee?
 
-Не получилось: {1}.
-This step failed: {1}.
-Dieser Schritt ist fehlgeschlagen: {1}.
-
 Не удалось взять эту картинку. Выбери другую.
 Couldn’t use this picture. Choose another one.
 Dieses Bild lässt sich nicht verwenden. Wähle ein anderes.
@@ -759,23 +759,15 @@ Deine Steam-Bibliothek konnte nicht gelesen werden. Öffne Steam, warte, bis die
 
 Не удалось скачать {1}. Проверь интернет и нажми «Повторить»: загрузка продолжится с того же места.
 Could not download {1}. Check your internet and click “Try again”: the download continues where it stopped.
-{1} konnte nicht geladen werden. Prüfe dein Internet und klick auf „Wiederholen“: Der Download geht dort weiter.
+{1} konnte nicht geladen werden. Prüfe dein Internet und klick auf „Erneut versuchen“: Der Download geht dort weiter.
 
 Не установлена
 Not installed
 Nicht installiert
 
-Не хватает места на диске. Освободи немного и попробуй ещё раз.
-Not enough disk space. Free some up and try again.
-Zu wenig Speicherplatz. Schaff etwas Platz und versuch es noch mal.
-
 Недавние
 Recent
 Zuletzt gespielt
-
-Незнакомая версия файла {1}.
-Unknown version of the file {1}.
-Unbekannte Version der Datei {1}.
 
 Неон
 Neon
@@ -1777,9 +1769,9 @@ Download wird vorbereitet
 Getting ready to run games
 Spielstart wird vorbereitet
 
-Загрузка {1}, на диске около 2 ГБ.
-{1} download, about 2 GB on disk.
-Download {1}, etwa 2 GB auf der Festplatte.
+Загрузка около {1}, на диске около 3 ГБ.
+About {1} to download, about 3 GB on disk.
+Download etwa {1}, etwa 3 GB auf der Festplatte.
 
 Игры для Mac
 Mac games
@@ -1797,10 +1789,6 @@ Sie laufen über das normale Steam, das schon auf diesem Mac ist.
 Stores
 Stores
 
-Настроить под этот Mac
-Tune for this Mac
-An diesen Mac anpassen
-
 Не обязательно. Родные версии быстрее, но для них нужен обычный Steam для Mac.
 Optional. Native versions are faster, but they need the regular Steam for Mac.
 Nicht nötig. Native Versionen sind schneller, brauchen aber das normale Steam für Mac.
@@ -1817,29 +1805,13 @@ Jetzt anmelden
 Open Stores
 Stores öffnen
 
-Подготовить запуск игр
-Get games ready to run
-Spielstart vorbereiten
-
 Подключи магазин, и его игры появятся в общей библиотеке.
 Connect a store and its games join your library.
 Verbinde einen Store, und seine Spiele kommen in deine Bibliothek.
 
-Подключи первый магазин, и твои игры появятся здесь.
-Connect your first store and your games will show up here.
-Verbinde deinen ersten Store, und deine Spiele erscheinen hier.
-
-Подключить магазин
-Connect a store
-Store verbinden
-
 Показать, как идёт
 Show progress
 Fortschritt zeigen
-
-Поставить Steam
-Install Steam
-Steam installieren
 
 Появится позже
 Coming later
@@ -1848,10 +1820,6 @@ Kommt später
 Продолжить
 Continue
 Weiter
-
-Распаковать
-Unpack
-Entpacken
 
 Скачать
 Download
@@ -2053,9 +2021,9 @@ Die Windows-Version. Basalt kümmert sich um den Start.
 Turn them on there for Basalt
 Schalte sie dort für Basalt ein
 
-Вместе с ней один раз поставится Steam для игр Windows: загрузка {1}, на диске около 2 ГБ.
-Steam for Windows games is installed along with it, just once: {1} to download, about 2 GB on disk.
-Dazu wird einmalig Steam für Windows-Spiele installiert: Download {1}, etwa 2 GB auf der Festplatte.
+Вместе с ней один раз поставится Steam для игр Windows: загрузка около {1}, на диске около 3 ГБ.
+Steam for Windows games is installed along with it, just once: about {1} to download, about 3 GB on disk.
+Dazu wird einmalig Steam für Windows-Spiele installiert: Download etwa {1}, etwa 3 GB auf der Festplatte.
 
 Всё, что игра не сохранила, пропадёт. Если она не ответит за 15 секунд, Basalt закроет её сам.
 Anything the game has not saved will be lost. If it does not respond within 15 seconds, Basalt will close it.
@@ -2101,9 +2069,9 @@ Wird beendet
 Closing the game
 Das Spiel wird beendet
 
-Игра на месте. Верни Steam и войди, тогда она снова запустится. Загрузка {1}.
-The game is still here. Bring Steam back and sign in, and it will run again. {1} to download.
-Das Spiel ist noch da. Hol Steam zurück und melde dich an, dann läuft es wieder. Download {1}.
+Игра на месте. Верни Steam и войди, тогда она снова запустится. Загрузка около {1}.
+The game is still here. Bring Steam back and sign in, and it will run again. About {1} to download.
+Das Spiel ist noch da. Hol Steam zurück und melde dich an, dann läuft es wieder. Download etwa {1}.
 
 Игра не закрылась
 The game did not close
@@ -2684,5 +2652,33 @@ Weitere Optionen
 Если игра не запускается или глючит
 If the game won't start or misbehaves
 Falls das Spiel nicht startet oder spinnt
+
+Устанавливаю Steam
+Installing Steam
+Steam wird installiert
+
+Обычно это занимает пару минут. Ничего нажимать не нужно.
+This usually takes a couple of minutes. You don't need to do anything.
+Das dauert meist ein paar Minuten. Du musst nichts tun.
+
+Один раз установи Steam и войди в него. Потом здесь появятся твои игры.
+Install Steam once and sign in. Your games will then appear here.
+Installiere Steam einmal und melde dich an. Danach erscheinen deine Spiele hier.
+
+Подключить Steam
+Connect Steam
+Steam verbinden
+
+Не хватает места на диске. Нужно 8 ГБ свободных: освободи место и нажми «Повторить».
+Not enough disk space. 8 GB must be free: make room and click “Try again”.
+Zu wenig Speicherplatz. 8 GB müssen frei sein: Schaffe Platz und klicke auf „Erneut versuchen“.
+
+Незнакомая версия файла {1}. Обнови Basalt и попробуй ещё раз.
+Unknown version of {1}. Update Basalt and try again.
+Unbekannte Version von {1}. Aktualisiere Basalt und versuch es noch einmal.
+
+Не получилось: {1}. Нажми «Повторить», а если не поможет, собери отчёт в настройках.
+This didn't work: {1}. Click “Try again”. If that doesn't help, create a report in the settings.
+Das hat nicht geklappt: {1}. Klicke auf „Erneut versuchen“. Hilft das nicht, erstelle einen Bericht in den Einstellungen.
 """#
 }

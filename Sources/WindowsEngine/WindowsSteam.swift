@@ -14,6 +14,8 @@ public struct WindowsSteam: Sendable {
         public var opened: Date?
         /// Окно Steam. Имеет смысл, пока вход не выполнен.
         public var window = SteamWindow.preparing
+        /// Steam качает сам себя: в первый раз это две части по 250 МБ.
+        public var update: DownloadProgress?
         public init() {}
     }
 
@@ -53,8 +55,25 @@ public struct WindowsSteam: Sendable {
         if let opened, !status.isSignedIn {
             status.window = window(since: opened)
             if case .loading = status.window, Self.isOnScreen(programs) { status.window = .shown }
+            if status.window != .shown { status.update = selfUpdate() }
         }
         return status
+    }
+
+    private func selfUpdate() -> DownloadProgress? {
+        let file = home.steam.appending(path: "logs/bootstrap_log.txt")
+        guard let changed = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date, Date().timeIntervalSince(changed) < 20,
+              let handle = try? FileHandle(forReadingFrom: file), let size = try? handle.seekToEnd() else { return nil }
+        defer { try? handle.close() }
+        try? handle.seek(toOffset: size > 2000 ? size - 2000 : 0)
+        return (try? handle.readToEnd()).flatMap { Self.selfUpdate(String(decoding: $0, as: UTF8.self)) }
+    }
+
+    /// «Downloading update (168,862 of 256,733 KB)...», и только если это последнее, что записал Steam.
+    static func selfUpdate(_ log: String) -> DownloadProgress? {
+        guard let line = log.split(whereSeparator: \.isNewline).last(where: { $0.contains("] ") }), let match = line.firstMatch(of: /Downloading update \(([0-9,]+) of ([0-9,]+) KB\)/),
+              let received = Int64(match.1.replacing(",", with: "")), let total = Int64(match.2.replacing(",", with: "")), total > 0 else { return nil }
+        return DownloadProgress(received: received * 1024, total: total * 1024)
     }
 
     private var users: URL { home.steam.appending(path: "config/loginusers.vdf") }

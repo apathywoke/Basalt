@@ -40,6 +40,8 @@ public struct EngineInstaller: Sendable {
                   source: URL(string: "https://cdn.fastly.steamstatic.com/client/installer/SteamSetup.exe")!,
                   file: "steam/SteamSetup.exe", bytes: 2_380_800, sha256: nil),
     ]
+    /// Всё, что скачается до окна входа: Steam сначала дважды обновляет сам себя. Замер 02.01.2027: 248 и 263 МБ.
+    public static let wholeDownload: Int64 = 800_000_000
     public static var downloadSize: Int64 { components.reduce(0) { $0 + $1.bytes } }
 
     let home: EngineHome
@@ -100,6 +102,16 @@ public struct EngineInstaller: Sendable {
             guard files.fileExists(atPath: home.steam.appending(path: "steam.exe").path) else { throw EngineProblem.step("установка Steam") }
         }
         try home.markReady()
+        dropArchives()
+    }
+
+    /// Всё поставлено, архивы больше не нужны: это 260 МБ. Сохранённый файл Apple лежит в той же папке, его не трогаем.
+    private func dropArchives() {
+        for component in Self.components {
+            let file = home.downloads.appending(path: component.file), folder = file.deletingLastPathComponent()
+            try? FileManager.default.removeItem(at: file)
+            if folder != home.downloads, (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? FileManager.default.removeItem(at: folder) }
+        }
     }
 
     /// Сколько уже скачано, если загрузку прервали. `nil`: начинать придётся с нуля.

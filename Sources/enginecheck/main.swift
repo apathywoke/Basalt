@@ -25,6 +25,9 @@ case "unit":
     try await checkRemoval(check)
     checkMemoryUse(check)
     checkFreezes(check)
+    let updating = "[2027-01-02 00:35:33] Downloading update (173,870 of 256,733 KB)...\n[2027-01-02 00:35:33] Downloading update (175,678 of 256,733 KB)...\n"
+    check("ход обновления Steam читается", WindowsSteam.selfUpdate(updating) == DownloadProgress(received: 175_678 * 1024, total: 256_733 * 1024))
+    check("обновление скачалось: хода больше нет", WindowsSteam.selfUpdate(updating + "[2027-01-02 00:35:46] Download complete.\n") == nil && WindowsSteam.selfUpdate("") == nil)
     check("параметры запуска делятся как в Windows", LaunchArguments.split(#"-windowed  +map "my map" %command% -w 1280"#) == ["-windowed", "+map", "my map", "-w", "1280"] && LaunchArguments.split("  ").isEmpty)
     let tipped = LaunchArguments.toggle("-w 1280 -h 832", in: "-novid")
     check("подсказка включается и убирается, не трогая своё", tipped == "-novid -w 1280 -h 832" && LaunchArguments.contains("-w 1280 -h 832", in: tipped) && LaunchArguments.toggle("-w 1280 -h 832", in: tipped) == "-novid" && LaunchArguments.toggle("-novid", in: #"-novid +map "my map""#) == #"+map "my map""#)
@@ -471,6 +474,7 @@ case "first":
     func time() -> String { "\(Int(-start.timeIntervalSinceNow)) с" }
     try await EngineInstaller(home: home, support: URL(filePath: list[2])).install { _, _ in }
     check("скачан и поставлен с нуля, \(time())", home.isReady && steam.load().count > 0)
+    check("архивы после установки убраны", (try? FileManager.default.subpathsOfDirectory(atPath: home.downloads.path))?.isEmpty ?? true)
     steam.showWindow(isRunning: false)
     let page = home.steam.appending(path: "logs/steamui_login.txt")
     func waits() -> Bool { (try? String(contentsOf: page, encoding: .utf8))?.contains("WaitingForCredentials") == true }

@@ -47,10 +47,7 @@ enum SetupStep: Int, CaseIterable {
     var title: String {
         switch self {
         case .download: tr("Скачать")
-        case .unpack: tr("Распаковать")
-        case .tune: tr("Настроить под этот Mac")
-        case .windows: tr("Подготовить запуск игр")
-        case .steam: tr("Поставить Steam")
+        case .unpack, .tune, .windows, .steam: tr("Установить")
         case .signIn: tr("Войти в аккаунт")
         case .library: tr("Собрать библиотеку")
         }
@@ -233,10 +230,7 @@ private struct SetupJourney: View {
         if setup.isPaused { return tr("Загрузка на паузе") }
         switch setup.step {
         case .download: return tr("Скачиваю Steam")
-        case .unpack: return tr("Распаковываю")
-        case .tune: return tr("Настраиваю под этот Mac")
-        case .windows: return tr("Готовлю запуск игр")
-        case .steam: return tr("Ставлю Steam")
+        case .unpack, .tune, .windows, .steam: return tr("Устанавливаю Steam")
         case .signIn: return engine.connection == .connecting ? tr("Открываю Steam") : tr("Остался вход")
         case .library: return tr("Собираю библиотеку")
         case nil: return tr("Всё готово")
@@ -248,8 +242,8 @@ private struct SetupJourney: View {
         if setup.isPaused, let progress = setup.progress { return progress.sizeText + ". " + tr("Продолжим с этого места, даже если закрыть Basalt.") }
         switch setup.step {
         case .download: return setup.progress?.detailText ?? tr("Готовлю загрузку")
-        case .unpack, .tune, .windows, .steam: return tr("Можно пользоваться Basalt, установка идёт в фоне.")
-        case .signIn: return engine.connection == .connecting ? (engine.reopened > 0 ? tr("Окно входа не появилось, поэтому открываю Steam ещё раз.") : tr("В первый раз Steam обновляется, это может занять пару минут.")) : tr("Откроется окно Steam. Пароль вводишь в нём, Basalt его не видит.")
+        case .unpack, .tune, .windows, .steam: return tr("Обычно это занимает пару минут. Ничего нажимать не нужно.")
+        case .signIn: return engine.connection == .connecting ? (engine.steam.update.map { tr("Steam скачивает обновление: \($0.sizeText). Потом откроется окно входа.") } ?? (engine.reopened > 0 ? tr("Окно входа не появилось, поэтому открываю Steam ещё раз.") : tr("В первый раз Steam обновляется, это может занять несколько минут."))) : tr("Откроется окно Steam. Пароль вводишь в нём, Basalt его не видит.")
         case .library: return store.games.isEmpty ? tr("Steam загружает список твоих игр. В первый раз это занимает несколько минут.") : tr("Уже нашлось игр: \(store.games.count). Остальные появятся сами.")
         case nil: return tr("Steam подключён, игр в библиотеке: \(store.games.count).")
         }
@@ -310,8 +304,9 @@ private struct SetupJourney: View {
 
     private var steps: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ForEach(SetupStep.allCases, id: \.self) { own in
-                let now = setup.step?.rawValue ?? .max, isDone = own.rawValue < now, isCurrent = own.rawValue == now
+            // Четыре понятных шага. Что установка внутри состоит из четырёх частей, знают только шарики.
+            ForEach([SetupStep.download, .steam, .signIn, .library], id: \.self) { own in
+                let now = setup.step?.rawValue ?? .max, isDone = own.rawValue < now, isCurrent = own.title == setup.step?.title
                 HStack(spacing: 9) {
                     Image(systemName: isDone ? "checkmark.circle.fill" : isCurrent ? "circle.dotted.circle" : "circle").font(.system(size: 13))
                         .foregroundStyle(isDone || isCurrent ? preferences.accentColor : .white.opacity(0.3))
@@ -343,15 +338,10 @@ private struct SteamCard: View {
         Text(tr("Игры для Windows и для Mac из твоего Steam. Обычный Steam для этого не нужен.")).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 10) {
             Button(action: install) { Label(tr("Установить Steam"), systemImage: "arrow.down.to.line") }.buttonStyle(PrimaryButton())
-            sizeNote
+            InstallNote()
         }
         keptGames
         ExistingAccounts()
-    }
-
-    @ViewBuilder private var sizeNote: some View {
-        Text(tr("Загрузка \(EngineInstaller.downloadSize.shortSizeText), на диске около 2 ГБ.")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
-        if !EngineInstaller.hasRosetta { Text(GameStatus.rosettaNote).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true) }
     }
 
     /// Steam удалили, а игры оставили.
@@ -401,7 +391,7 @@ private struct SteamCard: View {
             Line(tr("Игры для Windows"), tr("Чтобы запускать их, поставь Steam от Basalt.")) {
                 Button(action: install) { Label(tr("Установить"), systemImage: "arrow.down.to.line") }.buttonStyle(PrimaryButton())
             }
-            sizeNote
+            InstallNote()
             keptGames
         }
         if engine.steam.isRunning || engine.isClosingSteam {
@@ -527,6 +517,19 @@ struct RemoveStoreDialog: View {
     }
 }
 
+/// Сколько скачается и что ещё поставится. Стоит под каждой кнопкой, которая начинает установку.
+private struct InstallNote: View {
+    var alignment = HorizontalAlignment.leading
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 4) {
+            Text(tr("Загрузка около \(EngineInstaller.wholeDownload.shortSizeText), на диске около 3 ГБ."))
+            if !EngineInstaller.hasRosetta { Text(GameStatus.rosettaNote).fixedSize(horizontal: false, vertical: true) }
+        }
+        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.62))
+    }
+}
+
 // MARK: - Пустая главная
 
 /// Главная, пока не подключён ни один магазин.
@@ -545,13 +548,21 @@ struct EmptyHome: View {
                     .frame(width: 250, height: 250)
                 VStack(spacing: 8) {
                     Text(tr("Добро пожаловать в Basalt")).font(.system(size: 30, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    Text(setup == nil ? tr("Подключи первый магазин, и твои игры появятся здесь.") : setup?.isPaused == true ? tr("Загрузка Steam на паузе") : tr("Steam подключается. Игры появятся здесь сами."))
+                    Text(setup == nil ? tr("Один раз установи Steam и войди в него. Потом здесь появятся твои игры.") : setup?.isPaused == true ? tr("Загрузка Steam на паузе") : tr("Steam подключается. Игры появятся здесь сами."))
                         .font(.system(size: 15)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center)
                 }
-                Button { navigator.show(.stores) } label: {
-                    Label(setup == nil ? tr("Подключить магазин") : setup?.step == .signIn || setup?.isPaused == true ? tr("Продолжить") : tr("Показать, как идёт"), systemImage: "storefront")
+                // Магазин пока один, поэтому лишнего выбора нет: кнопка сразу начинает, а дальше видно, как всё идёт.
+                Button {
+                    if setup == nil {
+                        navigator.isSettingUp = true
+                        engine.installEngine()
+                    }
+                    navigator.show(.stores)
+                } label: {
+                    Label(setup == nil ? tr("Установить Steam") : setup?.step == .signIn || setup?.isPaused == true ? tr("Продолжить") : tr("Показать, как идёт"), systemImage: setup == nil ? "arrow.down.to.line" : "storefront")
                 }
                 .buttonStyle(PrimaryButton())
+                if setup == nil { InstallNote(alignment: .center).multilineTextAlignment(.center) }
                 ExistingAccounts()
             }
             .frame(maxWidth: 520)

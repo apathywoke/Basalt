@@ -379,9 +379,10 @@ struct Sidebar: View {
                     SidebarRow(screen: .home, title: tr("Главная"), symbol: "house")
                     ForEach(LibraryFilter.allCases.filter { !preferences.hiddenFilters.contains($0) }, id: \.self) { filter in
                         SidebarRow(screen: .library(filter), title: filter.title, symbol: filter.symbol,
-                                   count: preferences.showsCounts ? store.count(filter, settings: preferences.values, installed: installed) : nil)
+                                   count: preferences.showsCounts && !store.games.isEmpty ? store.count(filter, settings: preferences.values, installed: installed) : nil)
                     }
-                    if preferences.showsFolders { FolderSection(isCompact: isCompact) }
+                    // До первых игр нули и пустые папки только сбивают с толку.
+                    if preferences.showsFolders, !store.games.isEmpty || !preferences.folders.isEmpty { FolderSection(isCompact: isCompact) }
                 }
             }
             .scrollIndicators(.never)

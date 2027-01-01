@@ -289,8 +289,8 @@ struct LibraryView: View {
             VStack(spacing: 14) {
                 Image(systemName: "storefront").font(.system(size: 40)).foregroundStyle(.white.opacity(0.5))
                 Text(tr("Здесь пока пусто")).font(.system(size: 18, weight: .semibold))
-                Text(tr("Подключи первый магазин, и твои игры появятся здесь.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
-                Button(tr("Подключить магазин")) { navigator.show(.stores) }.buttonStyle(PrimaryButton())
+                Text(tr("Один раз установи Steam и войди в него. Потом здесь появятся твои игры.")).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
+                Button(tr("Подключить Steam")) { navigator.show(.stores) }.buttonStyle(PrimaryButton())
             }
             .frame(maxWidth: 380)
         } else if store.isLoading {

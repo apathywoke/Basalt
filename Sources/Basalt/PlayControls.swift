@@ -112,9 +112,9 @@ struct GameStatus {
         switch engine.state(of: game) {
         case .blocked: return GameStatus(title: tr("Не запустится на Mac"), detail: tr("Античит этой игры не пускает Windows-версию на Mac."))
         case .engineMissing:
-            let size = EngineInstaller.downloadSize.shortSizeText, rosetta = EngineInstaller.hasRosetta ? "" : " " + rosettaNote
-            if engine.isKept(game.id) { return GameStatus(title: tr("Нужен Steam"), detail: tr("Игра на месте. Верни Steam и войди, тогда она снова запустится. Загрузка \(size).") + rosetta) }
-            return GameStatus(title: tr("Не установлена"), detail: tr("Вместе с ней один раз поставится Steam для игр Windows: загрузка \(size), на диске около 2 ГБ.") + rosetta)
+            let size = EngineInstaller.wholeDownload.shortSizeText, rosetta = EngineInstaller.hasRosetta ? "" : " " + rosettaNote
+            if engine.isKept(game.id) { return GameStatus(title: tr("Нужен Steam"), detail: tr("Игра на месте. Верни Steam и войди, тогда она снова запустится. Загрузка около \(size).") + rosetta) }
+            return GameStatus(title: tr("Не установлена"), detail: tr("Вместе с ней один раз поставится Steam для игр Windows: загрузка около \(size), на диске около 3 ГБ.") + rosetta)
         case .engineFailed(let text): return GameStatus(title: tr("Steam не установился"), detail: text)
         case .engineInstalling(let step, let progress) where engine.wanted == game.id:
             return GameStatus(title: tr("Сначала Steam, потом игра"), detail: [tr(ready: step.rawValue), progress?.detailText].compactMap(\.self).joined(separator: " · "))
