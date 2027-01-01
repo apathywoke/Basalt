@@ -34,6 +34,13 @@ for bits in "" --32; do
   shown=$(cat $tmp/Played/*.txt 2>/dev/null | awk -F'\t' '{print int($5 * 1000 / $4 + 0.5)}')
   if (( ${shown:-0} >= 28 && ${shown:-0} <= 31 )); then echo "OK     предел 30 кадров, запуск как из Steam ${bits:-64 бита}: $shown"; else echo "ОШИБКА предел 30 кадров, запуск как из Steam ${bits:-64 бита}: ${shown:-нет кадров}"; failed=1; fi
 done
+# Худший случай: macOS не слушает просьбу DXMT. Предел обязан держать сам мостик.
+sed 's/d3d11.preferredMaxFrameRate=%d;/d3d11.ignoredFrameRate=%d;/' "$here/../metalbridge.c" > $tmp/worst.c
+clang -arch x86_64 -mmacosx-version-min=14.0 -O2 -fvisibility=hidden -dynamiclib -lobjc -o $tmp/worst.dylib $tmp/worst.c "$here/../fastx87.c" "$here/../lowgl.c" && codesign -f -s - $tmp/worst.dylib 2>/dev/null
+rm -rf $tmp/Played
+BASALT_GAMES=$tmp/games.txt WINEMSYNC=1 WINEDEBUG=-all WINEDLLOVERRIDES="winedbg.exe=d" DXMT_LOG_PATH=$tmp DYLD_INSERT_LIBRARIES=$tmp/worst.dylib "$base/Engine/wine/bin/wine" $tmp/launch.exe > /dev/null 2>&1
+shown=$(cat $tmp/Played/*.txt 2>/dev/null | awk -F'\t' '{print int($5 * 1000 / $4 + 0.5)}')
+if (( ${shown:-0} >= 28 && ${shown:-0} <= 33 )); then echo "OK     предел 30 кадров без помощи macOS: $shown"; else echo "ОШИБКА предел 30 кадров без помощи macOS: ${shown:-нет кадров}"; failed=1; fi
 rm -f "$game/t.exe"; rmdir "$game" "${game:h}" "${game:h:h}" 2>/dev/null
 export BASALT_X87=1
 try "математика D3DX" d3dx.c "--32 -march=pentium4"

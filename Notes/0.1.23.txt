@@ -1,0 +1,6 @@
+[en]
+- Fixed: the 30, 60 or 120 frame limit now holds in games with DirectX 10 and 11. Before, it could stop working in the middle of a game
+[ru]
+- Исправлено: предел 30, 60 или 120 кадров теперь держится в играх с DirectX 10 и 11. Раньше он мог перестать работать посреди игры
+[de]
+- Behoben: Die Grenze von 30, 60 oder 120 Bildern hält jetzt auch in Spielen mit DirectX 10 und 11. Bisher konnte sie mitten im Spiel aussetzen

@@ -706,10 +706,6 @@ static void note_frame(void) {
 static id (*original_drawable)(id, SEL);
 static void (*original_flush)(id, SEL);
 
-static id next_drawable(id self, SEL command) {
-    note_frame();
-    return original_drawable(self, command);
-}
 
 // Предел кадров для DirectX 9: он идёт через OpenGL, и DXMT о нём не знает. Без предела игра рисует 120 кадров для экрана,
 // который показывает 60, и только греет Mac. Кадр отдаём сразу, а ждём после него: управление не запаздывает.
@@ -725,6 +721,21 @@ static void flush_buffer(id self, SEL command) {
     if (now >= next + frame_length) { next = now; return; }
     next += frame_length;
     mach_wait_until(next);
+}
+
+// DirectX 10, 11 и Vulkan берут место для кадра здесь. DXMT предел знает, но только просит macOS показывать кадры реже, а та
+// иногда перестаёт это делать, например когда окно закрыто другим: вместо 30 выходило 120. Поэтому ждём и сами, до того как
+// взять место. Наш срок на 3% короче: пока просьба DXMT работает, ритм держит она и два ожидания не мешают друг другу.
+static id next_drawable(id self, SEL command) {
+    static _Thread_local uint64_t next;
+    if (frame_length) {
+        uint64_t now = mach_absolute_time(), length = frame_length - frame_length * 3 / 100;
+        if (now < next) mach_wait_until(next), now = next;
+        // Опоздала меньше чем на кадр: срок не сдвигаем, иначе в среднем кадров вышло бы меньше предела.
+        next = next && now - next < length ? next + length : now + length;
+    }
+    note_frame();
+    return original_drawable(self, command);
 }
 
 static void limit_frames(int count, char **arguments) {
